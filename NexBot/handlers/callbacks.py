@@ -81,6 +81,22 @@ class CallbackHandler:
         action   = parts[1]
         pkey     = parts[2]
         extra    = parts[3] if len(parts) > 3 else ""
+
+        # ── Global actions (no platform needed) ───────────────────────────────
+        if action == "buy_menu":
+            if self.start_hdlr:
+                await self.start_hdlr.show_buy_picker_callback(call)
+            else:
+                await self.bot.answer_callback_query(call.id, "⚠️ Unavailable")
+            return
+
+        if action == "home":
+            if self.start_hdlr:
+                await self.start_hdlr.show_home_callback(call)
+            else:
+                await self.bot.answer_callback_query(call.id, "⚠️ Unavailable")
+            return
+
         checker  = self._get_checker(pkey)
 
         if action == "filter":
@@ -90,6 +106,10 @@ class CallbackHandler:
         elif action == "open":
             if checker:
                 await self._handle_open(call, checker)
+
+        elif action == "buy":
+            if checker:
+                await self._handle_buy(call, checker)
 
         elif action == "stop":
             if checker:
@@ -222,6 +242,21 @@ class CallbackHandler:
         await self.bot.answer_callback_query(call.id)
         await checker._stop_session(user_id, cancel_pending=False)
         await checker.show_number_prompt(chat_id, msg_id, user_id)
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # 🛒 Buy Number
+    # ─────────────────────────────────────────────────────────────────────────
+
+    async def _handle_buy(self, call: CallbackQuery, checker: CheckerHandler) -> None:
+        """[🛒 Buy] → that platform's buy menu (filter picker → buy loop).
+
+        The menu itself gates on the server key; with no key configured
+        it says so honestly and never asks the user for a key.
+        """
+        await self.bot.answer_callback_query(call.id)
+        await checker.show_buy_menu(
+            call.message.chat.id, call.message.message_id, call.from_user.id,
+        )
 
     # ─────────────────────────────────────────────────────────────────────────
     # ⛔ Stop Loop

@@ -63,6 +63,12 @@ def get_pending_check(user_id: int) -> tuple["CheckerHandler", int, int] | None:
     return _pending_number_check.get(user_id)
 
 
+def clear_pending_check(user_id: int) -> None:
+    """Drop a pending direct-check (e.g. user tapped a reply-keyboard button
+    instead of sending the number) so a later number isn't misrouted."""
+    _pending_number_check.pop(user_id, None)
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # Deferred Cancel Queue  (one shared worker for ALL platforms)
 # ═════════════════════════════════════════════════════════════════════════════
@@ -355,7 +361,7 @@ class CheckerHandler:
     # ── Filter selection ──────────────────────────────────────────────────────
 
     async def handle_filter_selection(self, call: CallbackQuery, filter_mode: str) -> None:
-        """Legacy filter-button entry into the buy-a-number loop.
+        """Filter-button entry into the buy-a-number loop.
 
         Number purchase is gated behind the server key only. With no
         server key configured, say so plainly and never ask for a key.
@@ -744,6 +750,35 @@ class CheckerHandler:
     async def show_filter_menu(self, chat_id: int, msg_id: int, user_id: int) -> None:
         """Back-compat name — the 'menu' now asks for a number to check."""
         await self.show_number_prompt(chat_id, msg_id, user_id)
+
+    async def show_buy_menu(self, chat_id: int, msg_id: int, user_id: int) -> None:
+        """Buy-a-number menu for this platform: pick a filter, the buy loop starts.
+
+        Server key only — with no key configured, say so plainly and
+        never ask the user for a key.
+        """
+        if not SERVER_NEXNUM_KEY:
+            await safe_edit(
+                self.bot, chat_id, msg_id,
+                f"🛒  <b>{sc('Buy Number')}</b>\n\n"
+                f"<blockquote>{sc('Number purchase is unavailable — no server NexNum key is configured.')}</blockquote>",
+                make_back_markup(self.pkey),
+            )
+            return
+        await self._stop_session(user_id, cancel_pending=False)
+        kb = make_filter_markup(self.pkey)
+        kb.add(InlineKeyboardButton(f"🏠  {sc('Back To Filter')}", callback_data=_cb("menu", self.pkey)))
+        await safe_edit(self.bot, chat_id, msg_id, self._buy_text(), kb)
+
+    def _buy_text(self) -> str:
+        p = self.platform
+        return (
+            f"<b>{p.icon} {sc(p.label + ' Checker')}</b>\n\n"
+            f"<blockquote>"
+            f"{sc('Buy A Virtual Number For')} {p.label}.\n"
+            f"{sc('Pick A Filter — The Loop Buys Numbers Until One Matches, Then Sends You The Otp.')}"
+            f"</blockquote>"
+        )
 
     async def restart_loop(self, user_id: int, chat_id: int, msg_id: int, filter_mode: str, api_key: str) -> None:
         """Stop any current loop and immediately start a new one (used by Buy Next)."""

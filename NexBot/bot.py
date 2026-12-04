@@ -22,8 +22,11 @@ from telebot.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from utils.config import BOT_TOKEN, WEBAPP_URL
 from core.nexnum_api import nexnum_client
-from handlers.start import StartHandler
-from handlers.checker import CheckerHandler
+from handlers.start import (
+    StartHandler,
+    BTN_WEBAPP, BTN_CHECK, BTN_BUY, BTN_STATS, BTN_HELP, BTN_MENU,
+)
+from handlers.checker import CheckerHandler, clear_pending_check
 from handlers.callbacks import CallbackHandler
 
 logging.basicConfig(
@@ -69,6 +72,10 @@ async def cmd_help(msg):
 async def cmd_webapp(msg):
     await start_hdlr.handle_webapp(msg)
 
+@bot.message_handler(commands=["buy"])
+async def cmd_buy(msg):
+    await start_hdlr.handle_buy(msg)
+
 # Dynamically register /<platform> commands from the registry
 def _make_platform_handler(checker: CheckerHandler):
     async def _handler(msg):
@@ -81,9 +88,27 @@ for _key, _checker in checkers.items():
     )
 
 
-# ── Plain text: a 10-digit number answers a pending direct check ────────────
+# ── Plain text: GDX-style reply-keyboard buttons first, then a 10-digit ─────
+# number answering a pending direct check. Button presses must never be
+# treated as a number, and a stale pending check is cleared on any press.
 @bot.message_handler(func=lambda m: m.content_type == "text" and not m.text.startswith("/"))
 async def catch_text(msg):
+    text = (msg.text or "").strip()
+    if text in (BTN_WEBAPP, BTN_CHECK, BTN_BUY, BTN_STATS, BTN_HELP, BTN_MENU):
+        clear_pending_check(msg.from_user.id)
+        if text == BTN_WEBAPP:
+            await start_hdlr.handle_webapp(msg)
+        elif text == BTN_CHECK:
+            await start_hdlr.handle_check(msg)
+        elif text == BTN_BUY:
+            await start_hdlr.handle_buy(msg)
+        elif text == BTN_STATS:
+            await start_hdlr.handle_mystats(msg)
+        elif text == BTN_HELP:
+            await start_hdlr.handle_help(msg)
+        elif text == BTN_MENU:
+            await start_hdlr.handle_start(msg)
+        return
     from handlers.checker import get_pending_check
     pending = get_pending_check(msg.from_user.id)
     if pending is None:
@@ -114,6 +139,7 @@ async def set_commands() -> None:
     commands = [
         BotCommand("start",   "Start the bot / main menu"),
         BotCommand("webapp",  "Launch NexChecker WebApp"),
+        BotCommand("buy",     "Buy a virtual number (server key)"),
         BotCommand("mystats", "View your check statistics"),
         BotCommand("help",    "Show help & usage"),
     ]
