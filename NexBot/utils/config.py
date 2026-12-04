@@ -10,7 +10,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv(BASE_DIR / ".env")
 
 # ── Telegram & WebApp ─────────────────────────────────────────────────────────
-BOT_TOKEN: str = os.getenv("BOT_TOKEN", "")
+# NOTE: BOT_TOKEN is hardcoded here on the user's instruction. This file must
+# NOT be pushed to GitHub while the repo is public — push only after the repo
+# is private (verified), or the token will be exposed.
+BOT_TOKEN: str = os.getenv("BOT_TOKEN", "9064552508:AAE1_wf9ztheryFAcZN7Pt05cJZUZqTVreA")
+ADMIN_ID: int = int(os.getenv("ADMIN_ID", "7178096331"))
+ADMIN_IDS: list = [ADMIN_ID]
 WEBAPP_URL: str = os.getenv("WEBAPP_URL", "https://nexchecker.duckdns.org").rstrip("/")
 
 # ── NexNum API ────────────────────────────────────────────────────────────────
