@@ -25,7 +25,21 @@ from fastapi import HTTPException, Request
 logger = logging.getLogger("NexChecker.Auth")
 
 # Bot token from environment
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+# Bot token from environment, falling back to the token configured in
+# NexBot/utils/config.py (the bot's own config) so the API works on a
+# server where no BOT_TOKEN env var is set. Never write the token
+# literal here.
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+if not BOT_TOKEN:
+    try:
+        from NexBot.utils.config import BOT_TOKEN as _CONFIG_BOT_TOKEN
+        BOT_TOKEN = _CONFIG_BOT_TOKEN or ""
+    except Exception:
+        try:
+            from utils.config import BOT_TOKEN as _CONFIG_BOT_TOKEN  # type: ignore
+            BOT_TOKEN = _CONFIG_BOT_TOKEN or ""
+        except Exception:
+            BOT_TOKEN = ""
 # Max initData validity window in seconds (default: 24 hours / 86400s)
 AUTH_MAX_AGE_SECONDS = int(os.getenv("AUTH_MAX_AGE_SECONDS", "86400"))
 
@@ -258,15 +272,15 @@ def enforce_authenticated_identity(request: Request) -> UserIdentity:
             detail={
                 "error": "AUTH_REQUIRED",
                 "status": "MISSING",
-                "message": "Access restricted: valid Telegram WebApp cryptographic signature required. Please launch from @NexChecker_Robot.",
-                "bot_url": "https://t.me/NexChecker_Robot",
+                "message": "Access restricted: valid Telegram WebApp cryptographic signature required. Please launch from @Checkerrproo_bot.",
+                "bot_url": "https://t.me/Checkerrproo_bot",
             },
         )
 
     user_dict, status = verify_telegram_init_data_detailed(init_data)
     if status != "OK" or not user_dict or not user_dict.get("id"):
         reasons = {
-            "EXPIRED": "Session signature has expired (>24h). Please reopen from @NexChecker_Robot.",
+            "EXPIRED": "Session signature has expired (>24h). Please reopen from @Checkerrproo_bot.",
             "TAMPERED": "Cryptographic signature mismatch (tampering detected).",
             "MISSING_HASH": "Telegram signature hash missing.",
             "MISSING_DATE": "Telegram auth_date missing.",
@@ -280,7 +294,7 @@ def enforce_authenticated_identity(request: Request) -> UserIdentity:
                 "error": "AUTH_FAILED",
                 "status": status,
                 "message": reasons.get(status, "Cryptographic handshake verification failed."),
-                "bot_url": "https://t.me/NexChecker_Robot",
+                "bot_url": "https://t.me/Checkerrproo_bot",
             },
         )
 

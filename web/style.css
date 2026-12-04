@@ -1793,3 +1793,15 @@ body {
 .docs-header-pill:hover {
   background: rgba(255, 255, 255, 0.16);
 }
+
+/* Logo fallback avatar (used when a brand logo PNG is missing) */
+.logo-fallback-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  border-radius: 6px;
+  vertical-align: middle;
+  flex: none;
+}

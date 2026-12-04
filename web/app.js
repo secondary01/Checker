@@ -58,6 +58,34 @@
     return true;
   }
 
+  // ── Logo fallback: a missing brand logo shows a coloured initial-letter
+  // avatar instead of a broken-image box. (The logo PNG files are not in
+  // the repo, so /static/src/logos/*.png 404s on the live server.)
+  document.addEventListener('error', function (ev) {
+    var img = ev.target;
+    if (!img || img.tagName !== 'IMG' || img.dataset.logoFallback) return;
+    var src = img.getAttribute('src') || '';
+    if (src.indexOf('/logos/') === -1) return;
+    img.dataset.logoFallback = '1';
+    var name = (img.getAttribute('alt') || 'N').trim() || 'N';
+    var span = document.createElement('span');
+    span.className = 'logo-fallback-avatar';
+    span.textContent = name.charAt(0).toUpperCase();
+    span.setAttribute('aria-label', name);
+    var r = img.getBoundingClientRect();
+    var w = Math.round(r.width) || 26, h = Math.round(r.height) || 26;
+    span.style.width = w + 'px';
+    span.style.height = h + 'px';
+    span.style.fontSize = Math.max(12, Math.round(Math.min(w, h) * 0.55)) + 'px';
+    var bg = '';
+    try {
+      var cs = window.getComputedStyle(img.parentElement);
+      bg = cs && cs.backgroundColor;
+    } catch (e) { /* ignore */ }
+    span.style.background = (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') ? bg : '#555';
+    img.replaceWith(span);
+  }, true);
+
   // ── CDN & Fluent Emoji Utilities ─────────────────────────────────────────────
   const FLUENT_CDN = 'https://cdn.jsdelivr.net/gh/bignutty/fluent-emoji@main/animated-static';
 
@@ -454,7 +482,7 @@
   function handleUrlHash() {
     const rawHash = (window.location.hash || '').replace('#', '').toLowerCase();
     if (!rawHash) return;
-    const tabMap = { history: 'history', batch: 'batch', home: 'single', single: 'single' };
+    const tabMap = { history: 'history', batch: 'batch', home: 'single', single: 'single', engines: 'engines' };
     if (tabMap[rawHash]) {
       switchTab(tabMap[rawHash]);
     }

@@ -477,8 +477,9 @@ async def list_platforms():
 @app.post("/api/check/phone", include_in_schema=False)
 async def check_single_phone(req: PhoneCheckRequest, request: Request):
     """Check a single mobile number on a target platform or all platforms."""
-    # Enforce strict Telegram cryptographic authentication
-    identity = enforce_authenticated_identity(request)
+    # No Telegram login required: verified Telegram users are recognised
+    # when initData is present, everyone else gets a persistent guest identity.
+    identity = get_request_identity(request)
 
     raw_phone = req.get_phone()
     clean = "".join(c for c in raw_phone if c.isdigit())
@@ -530,8 +531,8 @@ async def check_single_phone(req: PhoneCheckRequest, request: Request):
 @app.post("/api/check/batch", include_in_schema=False)
 async def check_batch_phones(req: BatchCheckRequest, request: Request):
     """Check a list of phone numbers concurrently."""
-    # Enforce strict Telegram cryptographic authentication
-    identity = enforce_authenticated_identity(request)
+    # No Telegram login required -- see check_single_phone.
+    identity = get_request_identity(request)
 
     pkey = req.platform or "zomato"
     phones = req.phones[:50]  # Cap at 50 per request
@@ -620,7 +621,7 @@ async def verify_auth_endpoint(request: Request):
             "authenticated": False,
             "status": "MISSING",
             "message": "No Telegram WebApp payload provided. Access restricted to Telegram.",
-            "bot_url": "https://t.me/NexChecker_Robot",
+            "bot_url": "https://t.me/Checkerrproo_bot",
         }
 
     user_dict, status = verify_telegram_init_data_detailed(init_data)
@@ -632,7 +633,7 @@ async def verify_auth_endpoint(request: Request):
         }
 
     reasons = {
-        "EXPIRED": "Session signature has expired (>24h). Please reopen from @NexChecker_Robot.",
+        "EXPIRED": "Session signature has expired (>24h). Please reopen from @Checkerrproo_bot.",
         "TAMPERED": "Cryptographic signature mismatch (tampering detected).",
         "MISSING_HASH": "Telegram signature hash missing.",
         "MISSING_DATE": "Telegram auth_date missing.",
@@ -643,7 +644,7 @@ async def verify_auth_endpoint(request: Request):
         "authenticated": False,
         "status": status,
         "message": reasons.get(status, "Cryptographic handshake verification failed."),
-        "bot_url": "https://t.me/NexChecker_Robot",
+        "bot_url": "https://t.me/Checkerrproo_bot",
     }
 
 
@@ -660,7 +661,7 @@ async def get_current_user_profile(request: Request):
 @app.get("/api/history", include_in_schema=False)
 async def get_user_history_endpoint(request: Request, limit: int = 50):
     """Fetch persistent server-side check history for the authenticated user/guest."""
-    identity = enforce_authenticated_identity(request)
+    identity = get_request_identity(request)
     records = await history_manager.get_history(identity.user_id, limit=limit)
     return {
         "success": True,
@@ -673,7 +674,7 @@ async def get_user_history_endpoint(request: Request, limit: int = 50):
 @app.post("/api/history/clear", include_in_schema=False)
 async def clear_user_history_endpoint(request: Request):
     """Clear server-side history records for the authenticated user/guest."""
-    identity = enforce_authenticated_identity(request)
+    identity = get_request_identity(request)
     await history_manager.clear_history(identity.user_id)
     return {
         "success": True,

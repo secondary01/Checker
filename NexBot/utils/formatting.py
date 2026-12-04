@@ -242,8 +242,14 @@ def build_welcome_msg(has_key: bool = False, balance: float | None = None) -> st
     # a balance is shown.
     return (
         f"🤖  <b>Nᴇxᴄʜᴇᴄᴋᴇʀ</b>\n"
-        f"<blockquote>{sc('Multi-Platform Registration Checker.')}\n"
-        f"{sc('Pick A Platform And Send A 10-Digit Number For An Instant Verdict — No Api Key Needed.')}</blockquote>"
+        f"<blockquote>"
+        f"<b>{sc('Multi-Platform Registration Checker')}</b>\n"
+        f"{sc('How it works:')}\n"
+        f"1️⃣  {sc('Pick a platform below')}\n"
+        f"2️⃣  {sc('Send a 10-digit mobile number')}\n"
+        f"3️⃣  {sc('Get an instant verdict — Registered, Not Registered or Unknown')}\n\n"
+        f"✅  {sc('No API key needed.')}"
+        f"</blockquote>"
     )
 
 

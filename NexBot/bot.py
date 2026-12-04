@@ -292,13 +292,29 @@ async def main() -> None:
         finally:
             await asyncio.shield(on_shutdown())
     else:
+        # Settle delay: during a Render redeploy the old instance may still
+        # be polling; give it a moment to stop before our first getUpdates.
+        logger.info("Polling starting in 10s (letting any old instance stop)…")
+        await asyncio.sleep(10)
         logger.info("Polling started…")
-        try:
-            await bot.polling(none_stop=True, interval=0, timeout=20, skip_pending=True)
-        except (KeyboardInterrupt, SystemExit, asyncio.CancelledError):
-            pass
-        finally:
-            await asyncio.shield(on_shutdown())
+        _poll_delay = 10
+        while True:
+            try:
+                await bot.polling(none_stop=True, interval=0, timeout=20, skip_pending=True)
+                break  # polling returned cleanly; exit the loop
+            except (KeyboardInterrupt, SystemExit, asyncio.CancelledError):
+                break
+            except Exception as exc:
+                # 409 Conflict (old instance still polling) or a transient
+                # network error: back off and retry instead of letting the
+                # bot process die while uvicorn keeps the service "Live".
+                logger.warning(
+                    "Polling failed (%s: %s). Retrying in %ss…",
+                    type(exc).__name__, exc, _poll_delay,
+                )
+                await asyncio.sleep(_poll_delay)
+                _poll_delay = min(_poll_delay * 2, 30)
+        await asyncio.shield(on_shutdown())
 
 
 if __name__ == "__main__":
