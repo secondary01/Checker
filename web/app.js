@@ -46,61 +46,16 @@
     const defaultHeaders = getAuthHeaders();
     const mergedHeaders = { ...defaultHeaders, ...(options.headers || {}) };
     const res = await fetch(url, { ...options, headers: mergedHeaders });
-    if (res.status === 401) {
-      enforceTelegramSecurity();
-    }
     return res;
   }
 
-  // ── Cryptographic Security Gate Enforcer ────────────────────────────────────
+  // ── No auth gate: the web app opens directly in any browser ────────────────
+  // (Previously this enforced a Telegram WebApp signature check and blocked
+  // direct browser visits. That gate is removed — the app always opens.)
   async function enforceTelegramSecurity() {
-    const gate = document.getElementById('securityGate');
     const app = document.getElementById('app');
-    const gateTitle = document.getElementById('gateTitle');
-    const gateDesc = document.getElementById('gateDesc');
-
-    const initData = window.Telegram?.WebApp?.initData || '';
-
-    // Direct browser visit without Telegram WebApp context
-    if (!initData) {
-      if (gate) gate.style.display = 'flex';
-      if (app) app.style.display = 'none';
-      return false;
-    }
-
-    // Cryptographic validation with server backend
-    try {
-      const resp = await fetch('/api/auth/verify', {
-        headers: { 'X-Telegram-Init-Data': initData }
-      });
-      const data = await resp.json();
-
-      if (data.authenticated && data.user) {
-        // Unlock application securely
-        if (gate) gate.style.display = 'none';
-        if (app) app.style.display = 'block';
-
-        const user = data.user;
-        const displayName = user.username ? `@${user.username}` : (user.first_name || 'Verified User');
-        const locSub = document.querySelector('.loc-subtitle');
-        if (locSub) locSub.textContent = `0-OTP Verified • ${displayName}`;
-        return true;
-      } else {
-        // Signature expired or failed HMAC check
-        if (gate) gate.style.display = 'flex';
-        if (app) app.style.display = 'none';
-        if (gateDesc) {
-          gateDesc.textContent = data.status === 'EXPIRED'
-            ? 'Telegram session expired. Tap below to reopen inside @NexChecker_Robot.'
-            : (data.message || 'Please open via @NexChecker_Robot to start.');
-        }
-        return false;
-      }
-    } catch (err) {
-      if (gate) gate.style.display = 'flex';
-      if (app) app.style.display = 'none';
-      return false;
-    }
+    if (app) app.style.display = 'block';
+    return true;
   }
 
   // ── CDN & Fluent Emoji Utilities ─────────────────────────────────────────────
@@ -1200,12 +1155,8 @@
 
   // ── Init ──────────────────────────────────────────────────────────────────────
   async function init() {
-    // 1) Enforce strict Telegram cryptographic authentication before doing anything
-    const isAuthed = await enforceTelegramSecurity();
-    if (!isAuthed) {
-      console.warn('[NexChecker Security] Direct browser access locked. Awaiting verified Telegram WebApp session.');
-      return;
-    }
+    // No auth gate — the app opens directly, in a browser or in Telegram.
+    await enforceTelegramSecurity();
 
     // Apply default brand
     switchBrand('zomato', document.querySelector('.service-chip[data-platform="zomato"]'));

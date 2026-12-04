@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from datetime import timezone
 from dataclasses import dataclass, field
@@ -43,6 +44,23 @@ from utils.formatting import (
 )
 
 logger = logging.getLogger(__name__)
+
+# ── Server-side NexNum key ────────────────────────────────────────────────────
+# Read once from the environment. This is the ONLY key the purchase
+# (buy-a-virtual-number) paths use. The bot never asks a user for a key.
+# When it is empty, number purchase is unavailable.
+SERVER_NEXNUM_KEY: str = os.environ.get("NEXNUM_API_KEY", "")
+
+
+# ── Pending direct number checks ──────────────────────────────────────────────
+# user_id -> (handler, chat_id, message_id): the user was asked to send a
+# 10-digit number for this platform; the next text message is that number.
+_pending_number_check: Dict[int, tuple["CheckerHandler", int, int]] = {}
+
+
+def get_pending_check(user_id: int) -> tuple["CheckerHandler", int, int] | None:
+    """Return the pending direct-check (handler, chat_id, msg_id) for a user."""
+    return _pending_number_check.get(user_id)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -253,6 +271,14 @@ def make_result_markup_no_cancel(pkey: str, order_id: str) -> InlineKeyboardMark
     return kb
 
 
+def make_direct_result_markup(pkey: str) -> InlineKeyboardMarkup:
+    """Direct-check result buttons — just check another number. No Buy
+    Next / Refresh SMS / Cancel Purchase (those need a NexNum order)."""
+    kb = InlineKeyboardMarkup(row_width=1)
+    kb.add(InlineKeyboardButton(f"🔄  {sc('Check Another Number')}", callback_data=_cb("menu", pkey)))
+    return kb
+
+
 def make_refunded_markup(pkey: str, order_id: str = "") -> InlineKeyboardMarkup:
     kb = InlineKeyboardMarkup(row_width=2)
     if order_id:
@@ -314,47 +340,37 @@ class CheckerHandler:
     # ── Entry points ──────────────────────────────────────────────────────────
 
     async def handle_command(self, message: Message) -> None:
-        """/<platform> command — send ONE checker message with filter selection."""
+        """/<platform> command — ask for the number to check. No key needed."""
         user_id = message.from_user.id
         chat_id = message.chat.id
-        api_key = await user_store.get_api_key(user_id)
-
-        if not api_key:
-            from handlers.start import _home_markup
-            await self.bot.send_message(
-                chat_id,
-                f"🔑  <b>{sc('No Api Key Set')}</b>\n\n"
-                f"<blockquote>{sc('Tap')} <b>🔑 {sc('Set Api Key')}</b> {sc('From The Main Menu To Get Started.')}</blockquote>",
-                parse_mode="HTML",
-                reply_markup=_home_markup(False),
-            )
-            return
 
         await self._stop_session(user_id, cancel_pending=False)
 
         sent = await self.bot.send_message(
             chat_id, self._filter_text(),
-            reply_markup=make_filter_markup(self.pkey), parse_mode="HTML",
+            reply_markup=make_back_markup(self.pkey), parse_mode="HTML",
         )
-        await user_store.update_order(user_id, {
-            "platform":   self.pkey,
-            "message_id": sent.message_id,
-            "chat_id":    chat_id,
-            "status":     "IDLE",
-        })
+        _pending_number_check[user_id] = (self, chat_id, sent.message_id)
 
     # ── Filter selection ──────────────────────────────────────────────────────
 
     async def handle_filter_selection(self, call: CallbackQuery, filter_mode: str) -> None:
-        """User tapped a filter button — edit message and launch checker loop."""
+        """Legacy filter-button entry into the buy-a-number loop.
+
+        Number purchase is gated behind the server key only. With no
+        server key configured, say so plainly and never ask for a key.
+        """
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
-
-        if not api_key:
-            await self.bot.answer_callback_query(call.id, "⚠️ No Api Key — Tap 🔑 Set Api Key From The Main Menu", show_alert=True)
+        if not SERVER_NEXNUM_KEY:
+            await self.bot.answer_callback_query(
+                call.id,
+                "Number purchase is unavailable — no server NexNum key is configured.",
+                show_alert=True,
+            )
             return
+        api_key = SERVER_NEXNUM_KEY
 
         await self._stop_session(user_id, cancel_pending=False)
         await user_store.set_preference(user_id, f"filter_{self.pkey}", filter_mode)
@@ -453,9 +469,8 @@ class CheckerHandler:
                     if err_status == NexNumStatus.BAD_KEY:
                         await safe_edit(
                             self.bot, chat_id, msg_id,
-                            f"🔑  <b>{sc('Invalid Api Key')}</b>\n\n"
-                            f"<blockquote>{sc('NexNum Rejected Your Key.')}\n"
-                            f"{sc('Tap')} <b>🔑 {sc('Set Api Key')}</b> {sc('To Update It.')}</blockquote>",
+                            f"🔑  <b>{sc('Invalid Server Key')}</b>\n\n"
+                            f"<blockquote>{sc('The Server NexNum Key Was Rejected. Number Purchase Is Unavailable.')}</blockquote>",
                             make_back_markup(self.pkey),
                         )
                         return
@@ -642,14 +657,93 @@ class CheckerHandler:
                 pass
 
         if cancel_pending:
-            api_key = await user_store.get_api_key(user_id)
             order   = await user_store.get_last_order(user_id, self.pkey)
             oid     = order.get("order_id")
-            if api_key and oid and order.get("status") == "CHECKING":
-                schedule_deferred_cancel(api_key, oid)
+            if SERVER_NEXNUM_KEY and oid and order.get("status") == "CHECKING":
+                schedule_deferred_cancel(SERVER_NEXNUM_KEY, oid)
+
+    async def show_number_prompt(self, chat_id: int, msg_id: int, user_id: int) -> None:
+        """Ask the user to send the 10-digit number to check on this platform."""
+        _pending_number_check[user_id] = (self, chat_id, msg_id)
+        await safe_edit(self.bot, chat_id, msg_id, self._filter_text(), make_back_markup(self.pkey))
+
+    async def handle_number_input(self, user_id: int, chat_id: int, msg_id: int, raw_text: str) -> None:
+        """Direct check: the user sent a number — check it once and report
+        the verdict honestly. No purchase, no OTP polling, no key needed."""
+        mobile = extract_10(raw_text or "")
+        if len(mobile) != 10 or not mobile.startswith(("6", "7", "8", "9")):
+            await safe_edit(
+                self.bot, chat_id, msg_id,
+                f"⚠️  <b>{sc('Invalid Number')}</b>\n\n"
+                f"<blockquote>{sc('Send a valid 10-digit Indian mobile number starting with 6-9.')}</blockquote>\n\n"
+                f"{self._filter_text()}",
+                make_back_markup(self.pkey),
+            )
+            return
+
+        _pending_number_check.pop(user_id, None)
+
+        if not self.platform.checker.is_ready:
+            await safe_edit(
+                self.bot, chat_id, msg_id,
+                f"⚠️  <b>{sc('Checker Not Ready')}</b>\n\n"
+                f"<blockquote>"
+                f"{sc('The')} {self.platform.label} {sc('Session Is Not Started.')}\n"
+                f"{sc('Run')} <code>python warmup.py</code> {sc('Then Restart The Bot.')}"
+                f"</blockquote>",
+                make_back_markup(self.pkey),
+            )
+            return
+
+        await safe_edit(
+            self.bot, chat_id, msg_id,
+            f"<blockquote><b>{self.platform.icon} {sc(self.platform.label)}</b></blockquote>\n\n"
+            f"📱 <b>{sc('Number')} »</b> <code>+91</code> <code>{mobile[:5]} {mobile[5:]}</code>\n\n"
+            f"🔍  <b>{sc('Checking…')}</b>",
+            make_back_markup(self.pkey),
+        )
+
+        try:
+            check_result = await self.platform.checker.check_number(mobile)
+        except Exception as exc:
+            logger.exception("[DirectCheck] %s check failed for %s", self.pkey, mobile)
+            check_result = {"status": "UNKNOWN", "error": str(exc)}
+
+        status = str(check_result.get("status", "UNKNOWN")).upper().strip()
+        if status in ("REGISTERED", "NOT_REGISTERED"):
+            await user_store.increment_stat(user_id, status)
+
+        await safe_edit(
+            self.bot, chat_id, msg_id,
+            self._direct_result_text(mobile, status, check_result),
+            make_direct_result_markup(self.pkey),
+        )
+
+    def _direct_result_text(self, mobile: str, status: str, check_result: Dict[str, Any]) -> str:
+        """Verdict card for a direct number check — no cost, no OTP, no order."""
+        cc, nat = mobile[:5], mobile[5:]
+        if status == "REGISTERED":
+            stat_icon, status_text = "✅", sc("Status Is Registered")
+        elif status == "NOT_REGISTERED":
+            stat_icon, status_text = "🛑", sc("Status Is Not Registered")
+        else:
+            stat_icon, status_text = "⚠️", sc("Status Unknown")
+
+        err_line = ""
+        err = (check_result.get("error") or check_result.get("message") or "").strip()
+        if status not in ("REGISTERED", "NOT_REGISTERED") and err:
+            err_line = f"\n\n<blockquote><code>{err[:300]}</code></blockquote>"
+
+        return (
+            f"<blockquote><b>{self.platform.icon} {sc(self.platform.label)}</b></blockquote>\n\n"
+            f"📱 <b>{sc('Number')} »</b> <code>+91</code> <code>{cc} {nat}</code>\n\n"
+            f"{stat_icon}  <b>{status_text}!</b>"
+            f"{err_line}"
+        )
 
     async def show_filter_menu(self, chat_id: int, msg_id: int, user_id: int) -> None:
-        await safe_edit(self.bot, chat_id, msg_id, self._filter_text(), make_filter_markup(self.pkey))
+        """Back-compat name — the 'menu' now asks for a number to check."""
+        await self.show_number_prompt(chat_id, msg_id, user_id)
 
     async def restart_loop(self, user_id: int, chat_id: int, msg_id: int, filter_mode: str, api_key: str) -> None:
         """Stop any current loop and immediately start a new one (used by Buy Next)."""
@@ -676,10 +770,8 @@ class CheckerHandler:
         return (
             f"<b>{p.icon} {sc(p.label + ' Checker')}</b>\n\n"
             f"<blockquote>"
-            f"{sc('Choose A Status Filter.')}\n"
-            f"{sc('The Bot Will Buy Real NexNum')} <code>{p.service_code}</code> "
-            f"{sc('Numbers (India) And Check The')} {p.label} {sc('Api')}\n"
-            f"{sc('Until The Result Matches Your Filter.')}"
+            f"{sc('Send The 10-Digit Mobile Number You Want To Check.')}\n"
+            f"{sc('You Will Get An Instant Registered / Not Registered Verdict — No Purchase, No Otp, No Key Needed.')}"
             f"</blockquote>"
         )
 

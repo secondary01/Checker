@@ -20,10 +20,11 @@ from core.nexnum_api import nexnum_client, NexNumStatus
 from core import user_store
 from utils.formatting import (
     sc, build_refunded_card, build_result_card,
-    build_stats_msg, build_welcome_msg,
+    build_stats_msg,
 )
 from handlers.checker import (
     CheckerHandler,
+    SERVER_NEXNUM_KEY,
     schedule_deferred_cancel, try_immediate_cancel,
     make_result_markup, make_refunded_markup, make_stopped_markup,
     make_back_markup, safe_edit,
@@ -122,27 +123,6 @@ class CallbackHandler:
         elif action == "stats_card":
             await self._handle_stats_card(call, pkey)
 
-        elif action == "delkey_prompt":
-            await self._handle_delkey_prompt(call, pkey)
-
-        elif action == "delkey_cancel":
-            await self._handle_delkey_cancel(call)
-
-        elif action == "delkey_confirm":
-            await self._handle_delkey_confirm(call, pkey)
-
-        elif action in ("setkey_prompt", "setkey_cancel"):
-            # These are global (not platform-specific) — just forward to start_hdlr
-            if action == "setkey_prompt":
-                await self.start_hdlr.show_key_prompt_callback(
-                    call.from_user.id, call.message.chat.id, call.message.message_id,
-                )
-            else:
-                await self.start_hdlr.cancel_key_prompt(
-                    call.from_user.id, call.message.chat.id, call.message.message_id,
-                )
-            await self.bot.answer_callback_query(call.id)
-
         else:
             await self.bot.answer_callback_query(call.id, "⚠️ Unknown Action")
 
@@ -186,34 +166,6 @@ class CallbackHandler:
 
         elif data == "myntra_stats_card":
             await self._handle_stats_card(call, "myntra")
-
-        elif data == "myntra_delkey_prompt":
-            await self._handle_delkey_prompt(call, "myntra")
-
-        elif data == "myntra_delkey_confirm":
-            await self._handle_delkey_confirm(call, "myntra")
-
-        elif data == "myntra_delkey_cancel":
-            await self._handle_delkey_cancel(call)
-
-        elif data == "myntra_setkey_prompt":
-            await self.start_hdlr.show_key_prompt_callback(
-                call.from_user.id, call.message.chat.id, call.message.message_id,
-            )
-            await self.bot.answer_callback_query(call.id)
-
-        elif data == "myntra_setkey_cancel":
-            await self.start_hdlr.cancel_key_prompt(
-                call.from_user.id, call.message.chat.id, call.message.message_id,
-            )
-            await self.bot.answer_callback_query(call.id)
-
-        elif data == "myntra_help_key":
-            await self.bot.answer_callback_query(
-                call.id,
-                "🔑 Tap 'Set Api Key' From The Main Menu And Send Your nxn_ Key",
-                show_alert=True,
-            )
 
         else:
             await self.bot.answer_callback_query(call.id, "⚠️ Unknown Action")
@@ -262,27 +214,14 @@ class CallbackHandler:
     # ─────────────────────────────────────────────────────────────────────────
 
     async def _handle_open(self, call: CallbackQuery, checker: CheckerHandler) -> None:
-        """Edit the /start message → checker filter menu."""
+        """Edit the /start message → ask for the number to check. No key needed."""
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
-
-        if not api_key:
-            await self.bot.answer_callback_query(
-                call.id, "⚠️ No Api Key — Tap 🔑 Set Api Key From The Main Menu", show_alert=True
-            )
-            return
 
         await self.bot.answer_callback_query(call.id)
         await checker._stop_session(user_id, cancel_pending=False)
-        await user_store.update_order(user_id, {
-            "platform":   checker.pkey,
-            "message_id": msg_id,
-            "chat_id":    chat_id,
-            "status":     "IDLE",
-        })
-        await checker.show_filter_menu(chat_id, msg_id, user_id)
+        await checker.show_number_prompt(chat_id, msg_id, user_id)
 
     # ─────────────────────────────────────────────────────────────────────────
     # ⛔ Stop Loop
@@ -303,11 +242,14 @@ class CallbackHandler:
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
-
-        if not api_key:
-            await self.bot.answer_callback_query(call.id, "⚠️ No Api Key", show_alert=True)
+        if not SERVER_NEXNUM_KEY:
+            await self.bot.answer_callback_query(
+                call.id,
+                "Number purchase is unavailable — no server NexNum key is configured.",
+                show_alert=True,
+            )
             return
+        api_key = SERVER_NEXNUM_KEY
 
         await self.bot.answer_callback_query(call.id, f"🛒  {sc('Buying Next…')}")
 
@@ -344,12 +286,16 @@ class CallbackHandler:
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
+        if not SERVER_NEXNUM_KEY:
+            await self.bot.answer_callback_query(
+                call.id,
+                "Number purchase is unavailable — no server NexNum key is configured.",
+                show_alert=True,
+            )
+            return
+        api_key = SERVER_NEXNUM_KEY
 
         await self.bot.answer_callback_query(call.id, f"⏳  {sc('Cancelling…')}")
-
-        if not api_key:
-            return
 
         from core.sms_poller import stop_sms_poller, _result_markup_no_cancel, _sms_notification_text, _sms_msg_markup, _sms_store
         stop_sms_poller(order_id)
@@ -426,11 +372,14 @@ class CallbackHandler:
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
-
-        if not api_key:
-            await self.bot.answer_callback_query(call.id, "⚠️ No Api Key", show_alert=True)
+        if not SERVER_NEXNUM_KEY:
+            await self.bot.answer_callback_query(
+                call.id,
+                "Number purchase is unavailable — no server NexNum key is configured.",
+                show_alert=True,
+            )
             return
+        api_key = SERVER_NEXNUM_KEY
 
         await self.bot.answer_callback_query(call.id, f"🔄  {sc('Refreshing…')}")
 
@@ -538,82 +487,13 @@ class CallbackHandler:
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
 
         await self.bot.answer_callback_query(call.id)
 
-        stats   = await user_store.get_stats(user_id)
-        balance = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
+        stats = await user_store.get_stats(user_id)
 
         kb = InlineKeyboardMarkup()
-        kb.add(InlineKeyboardButton(f"🏠  {sc('Back')}", callback_data=f"nex:delkey_cancel:{pkey}"))
+        kb.add(InlineKeyboardButton(f"🏠  {sc('Back')}", callback_data=f"nex:menu:{pkey}"))
 
-        await safe_edit(self.bot, chat_id, msg_id, build_stats_msg(stats, balance), kb)
+        await safe_edit(self.bot, chat_id, msg_id, build_stats_msg(stats), kb)
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # 🗑 Delete Key — prompt + confirm
-    # ─────────────────────────────────────────────────────────────────────────
-
-    async def _handle_delkey_prompt(self, call: CallbackQuery, pkey: str = "myntra") -> None:
-        chat_id = call.message.chat.id
-        msg_id  = call.message.message_id
-        await self.bot.answer_callback_query(call.id)
-
-        kb = InlineKeyboardMarkup(row_width=2)
-        kb.add(
-            InlineKeyboardButton(f"✅  {sc('Yes, Delete')}", callback_data=f"nex:delkey_confirm:{pkey}"),
-            InlineKeyboardButton(f"❌  {sc('Cancel')}",      callback_data=f"nex:delkey_cancel:{pkey}"),
-        )
-        await safe_edit(
-            self.bot, chat_id, msg_id,
-            f"🗑  <b>{sc('Delete Api Key?')}</b>\n\n"
-            f"<blockquote>{sc('This Will Remove Your Saved NexNum Api Key.')}\n"
-            f"{sc('You Can Add A New Key Anytime From The Main Menu.')}</blockquote>",
-            kb,
-        )
-
-    async def _handle_delkey_confirm(self, call: CallbackQuery, pkey: str = "myntra") -> None:
-        user_id = call.from_user.id
-        chat_id = call.message.chat.id
-        msg_id  = call.message.message_id
-
-        await self.bot.answer_callback_query(call.id, f"🗑  {sc('Key Deleted')}")
-        await user_store.delete_api_key(user_id)
-
-        kb = InlineKeyboardMarkup(row_width=1)
-        kb.add(InlineKeyboardButton(
-            f"🔑  {sc('Set New Key')}",
-            callback_data=f"nex:setkey_prompt:{pkey}"
-        ))
-        await safe_edit(
-            self.bot, chat_id, msg_id,
-            f"🗑  <b>{sc('Api Key Removed')}</b>\n\n"
-            f"<blockquote>{sc('Your Api Key Has Been Deleted.')}</blockquote>",
-            kb,
-        )
-
-    async def _handle_delkey_cancel(self, call: CallbackQuery) -> None:
-        """Restore home screen (welcome card)."""
-        user_id = call.from_user.id
-        chat_id = call.message.chat.id
-        msg_id  = call.message.message_id
-        api_key = await user_store.get_api_key(user_id)
-
-        await self.bot.answer_callback_query(call.id)
-
-        balance = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
-
-        from handlers.start import _home_markup
-        await safe_edit(
-            self.bot, chat_id, msg_id,
-            build_welcome_msg(bool(api_key), balance),
-            _home_markup(bool(api_key)),
-        )

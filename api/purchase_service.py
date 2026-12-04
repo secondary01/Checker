@@ -60,6 +60,11 @@ DEFAULT_PLATFORM_SERVICES: Dict[str, str] = {
 
 NEXNUM_HANDLER_URL = os.getenv("NEXNUM_BASE_URL", "https://nexnum.in/stubs/handler_api.php")
 
+# Server-side NexNum key, read once from the environment. This is the ONLY
+# key the purchase path uses — callers never supply a key. When it is
+# empty, number purchase is unavailable.
+SERVER_NEXNUM_KEY: str = os.getenv("NEXNUM_API_KEY", "")
+
 
 class PurchaseRequest(BaseModel):
     platform: str = Field("zomato", description="Target platform (e.g. zomato, flipkart, myntra, meesho, etc.)")
@@ -67,7 +72,6 @@ class PurchaseRequest(BaseModel):
     service_code: Optional[str] = Field(None, description="NexNum service code override (e.g. 2426, dy, nl)")
     country_code: str = Field("22", description="NexNum country code (default 22 for India)")
     max_attempts: int = Field(5, ge=1, le=20, description="Max acquisition attempts before stopping")
-    api_key: Optional[str] = Field(None, description="NexNum API key (can also be passed via X-NexNum-Key header)")
 
 
 def extract_10(phone: str) -> str:
@@ -80,25 +84,27 @@ def extract_10(phone: str) -> str:
 
 async def execute_targeted_purchase(
     req: PurchaseRequest,
-    nexnum_key: str,
     checker_fn: Callable[[str, str], Any],
 ) -> Dict[str, Any]:
     """Execute the purchase-and-filter loop.
 
     Args:
         req: Validated PurchaseRequest parameters.
-        nexnum_key: NexNum API key provided by the caller.
         checker_fn: Async callable taking (platform, clean_mobile) returning dict with 'status'.
+
+    The NexNum key comes only from the server environment (SERVER_NEXNUM_KEY).
+    Callers never supply a key. When no server key is configured, the
+    purchase is refused honestly instead of asking for one.
 
     Returns:
         Structured response dictionary matching approved API specification.
     """
-    key = (nexnum_key or req.api_key or "").strip()
+    key = SERVER_NEXNUM_KEY
     if not key:
         return {
             "success": False,
-            "error": "NEXNUM_KEY_REQUIRED",
-            "message": "Missing NexNum API key. Provide via 'X-NexNum-Key' header or 'api_key' in JSON body.",
+            "error": "NEXNUM_KEY_NOT_CONFIGURED",
+            "message": "Number purchase is unavailable — no server NexNum key is configured. Set NEXNUM_API_KEY on the server to enable purchases.",
         }
 
     platform = req.platform.lower().strip()

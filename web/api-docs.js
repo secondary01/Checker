@@ -493,7 +493,6 @@
         rawCode =
 `curl -X POST "${url}" \\
   -H "Content-Type: application/json" \\
-  -H "X-NexNum-Key: YOUR_NEXNUM_KEY" \\
   -d '${payloadPretty}'`;
       } else if (activeLang === 'python') {
         rawCode =
@@ -502,7 +501,6 @@
 resp = requests.post(
     "${url}",
     headers={
-        "X-NexNum-Key": "YOUR_NEXNUM_KEY",
     },
     json=${payloadPretty},
     timeout=60,
@@ -514,7 +512,6 @@ print(resp.status_code, resp.json())`;
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "X-NexNum-Key": "YOUR_NEXNUM_KEY",
   },
   body: JSON.stringify(${payloadPretty}),
 });

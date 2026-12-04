@@ -236,21 +236,14 @@ def build_auto_cancel_card(
     )
 
 
-def build_welcome_msg(has_key: bool, balance: float | None = None) -> str:
-    bal_line = ""
-    if has_key and balance is not None:
-        bal_line = f"\n💎  <b>{sc('Balance')}:</b>  <code>{format_balance(balance)}</code>"
-    key_line = (
-        f"\n🔑  <b>{sc('Api Key')}:</b>  {sc('Connected')} ✅"
-        if has_key
-        else f"\n🔑  <b>{sc('Api Key')}:</b>  <code>{sc('Not Set')}</code>"
-    )
+def build_welcome_msg(has_key: bool = False, balance: float | None = None) -> str:
+    # has_key / balance are kept only for backward compat with old call
+    # sites — the bot no longer uses API keys, so nothing about a key or
+    # a balance is shown.
     return (
         f"🤖  <b>Nᴇxᴄʜᴇᴄᴋᴇʀ</b>\n"
         f"<blockquote>{sc('Multi-Platform Registration Checker.')}\n"
-        f"{sc('Via Real NexNum Virtual SIMs')}</blockquote>"
-        f"\n{bal_line}"
-        f"{key_line}"
+        f"{sc('Pick A Platform And Send A 10-Digit Number For An Instant Verdict — No Api Key Needed.')}</blockquote>"
     )
 
 

@@ -29,17 +29,17 @@ class TestUserStoreHierarchical(unittest.IsolatedAsyncioTestCase):
         user_store.USERS_DIR = self.orig_data_dir
         shutil.rmtree(self.test_dir, ignore_errors=True)
 
-    async def test_info_creation_and_api_key(self):
+    async def test_info_creation_has_no_api_key(self):
         uid = 999111
-        self.assertIsNone(await user_store.get_api_key(uid))
-        await user_store.set_api_key(uid, "test_api_key_123")
-        self.assertEqual(await user_store.get_api_key(uid), "test_api_key_123")
+        info = await user_store.load_user_info(uid)
+        self.assertNotIn("api_key", info)
 
         info_path = Path(self.test_dir) / str(uid) / "info.json"
+        await user_store.save_user_info(uid, info)
         self.assertTrue(info_path.exists())
         with open(info_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual(data["api_key"], "test_api_key_123")
+        self.assertNotIn("api_key", data)
 
     async def test_multi_service_concurrent_orders(self):
         uid = 999222
@@ -116,7 +116,8 @@ class TestUserStoreHierarchical(unittest.IsolatedAsyncioTestCase):
 
         # Trigger read, which triggers migration
         info = await user_store.load_user_info(uid)
-        self.assertEqual(info["api_key"], "legacy_key_abc")
+        # Legacy per-user API keys are dropped on migration — no key is stored.
+        self.assertNotIn("api_key", info)
         self.assertEqual(info["preferences"]["filter_zomato"], "REGISTERED")
         self.assertEqual(info["stats"]["total_checked"], 5)
 

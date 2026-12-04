@@ -588,18 +588,14 @@ async def purchase_targeted_number(req: PurchaseRequest, request: Request):
     # Enforce API Key authentication if configured (Question 4, Option A)
     enforce_api_access(request)
 
-    # Resolve NexNum API Key from header or body (Question 1, Option A)
-    nexnum_key = (
-        request.headers.get("X-NexNum-Key")
-        or request.headers.get("x-nexnum-key")
-        or req.api_key
-        or ""
-    ).strip()
-
-    res = await execute_targeted_purchase(req, nexnum_key, _execute_check)
+    # NexNum key comes only from the server environment — callers never
+    # supply one (no caller key header, no api_key in the body).
+    res = await execute_targeted_purchase(req, _execute_check)
     if not res.get("success"):
         err = res.get("error", "UNKNOWN_ERROR")
-        if err in ("NEXNUM_KEY_REQUIRED", "INVALID_TARGET_STATUS", "BAD_KEY"):
+        if err == "NEXNUM_KEY_NOT_CONFIGURED":
+            raise HTTPException(status_code=503, detail=res)
+        if err in ("INVALID_TARGET_STATUS", "BAD_KEY"):
             raise HTTPException(status_code=400, detail=res)
         if err in ("NO_BALANCE", "BANNED"):
             raise HTTPException(status_code=402, detail=res)

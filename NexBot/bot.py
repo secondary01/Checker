@@ -81,10 +81,15 @@ for _key, _checker in checkers.items():
     )
 
 
-# ── Intercept API key input (any plain text while waiting for key) ─────────────
+# ── Plain text: a 10-digit number answers a pending direct check ────────────
 @bot.message_handler(func=lambda m: m.content_type == "text" and not m.text.startswith("/"))
 async def catch_text(msg):
-    await start_hdlr.handle_text_message(msg)
+    from handlers.checker import get_pending_check
+    pending = get_pending_check(msg.from_user.id)
+    if pending is None:
+        return  # no check waiting for a number — ignore
+    handler, chat_id, msg_id = pending
+    await handler.handle_number_input(msg.from_user.id, chat_id, msg_id, msg.text or "")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

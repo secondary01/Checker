@@ -3,7 +3,7 @@ NexBot — Scalable Hierarchical JSON Store
 =========================================
 Directory structure (scalable to millions of orders and thousands of users):
   data/users/{user_id}/
-    ├── info.json              ← User profile, API key, preferences, stats, active_orders map
+    ├── info.json              ← User profile, preferences, stats, active_orders map
     ├── {order_id_1}.json      ← Isolated order record (e.g., 1791210961004126002825.json)
     ├── {order_id_2}.json
     └── ...
@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -60,8 +61,6 @@ def _legacy_path(user_id: int) -> Path:
 def _default_info(user_id: int) -> Dict[str, Any]:
     return {
         "user_id": user_id,
-        "api_key": None,
-        "api_key_set_at": None,
         "active_orders": {
             "myntra": None,
             "bigbasket": None,
@@ -142,8 +141,6 @@ def _migrate_legacy_user_sync(user_id: int) -> None:
 
     # 1. Build info.json
     info = _default_info(user_id)
-    info["api_key"] = raw_data.get("api_key")
-    info["api_key_set_at"] = raw_data.get("api_key_set_at")
     info["preferences"].update(raw_data.get("preferences", {}))
     info["stats"].update(raw_data.get("stats", {}))
 
@@ -210,30 +207,6 @@ async def save_user_info(user_id: int, data: Dict[str, Any]) -> None:
     """Save user info atomically."""
     async with _get_lock(user_id):
         await asyncio.to_thread(_write_json_sync, _info_path(user_id), data)
-
-
-async def get_api_key(user_id: int) -> Optional[str]:
-    """Return stored API key for user."""
-    info = await load_user_info(user_id)
-    return info.get("api_key")
-
-
-async def set_api_key(user_id: int, api_key: str) -> None:
-    """Persist new NexNum API key."""
-    async with _get_lock(user_id):
-        info = await load_user_info(user_id)
-        info["api_key"] = api_key
-        info["api_key_set_at"] = datetime.now(timezone.utc).isoformat()
-        await asyncio.to_thread(_write_json_sync, _info_path(user_id), info)
-
-
-async def delete_api_key(user_id: int) -> None:
-    """Remove stored API key."""
-    async with _get_lock(user_id):
-        info = await load_user_info(user_id)
-        info["api_key"] = None
-        info["api_key_set_at"] = None
-        await asyncio.to_thread(_write_json_sync, _info_path(user_id), info)
 
 
 async def set_preference(user_id: int, key: str, value: Any) -> None:
@@ -409,6 +382,12 @@ async def load_all_active_orders(max_age_minutes: int = 19) -> List[Dict[str, An
         active_list = []
         now_utc = datetime.now(timezone.utc)
 
+        # SMS pollers can only resume when the server has its own NexNum key.
+        # Per-user keys no longer exist.
+        server_key = os.environ.get("NEXNUM_API_KEY", "")
+        if not server_key:
+            return active_list
+
         for udir in DATA_DIR.iterdir():
             if not udir.is_dir():
                 continue
@@ -416,9 +395,7 @@ async def load_all_active_orders(max_age_minutes: int = 19) -> List[Dict[str, An
             if not info_file.is_file():
                 continue
             info = _read_json_sync(info_file)
-            api_key = info.get("api_key") if info else None
-            if not api_key:
-                continue
+            api_key = server_key
 
             for ofile in udir.glob("*.json"):
                 if ofile.name == "info.json" or ofile.name.endswith(".tmp"):

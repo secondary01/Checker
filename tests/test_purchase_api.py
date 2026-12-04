@@ -30,12 +30,20 @@ class TestPurchaseAPI(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         # Clear cancel queue
         cancel_queue._queue.clear()
+        # Purchases now use the server key only — pretend one is configured
+        # for every test except test_missing_nexnum_key (which overrides it).
+        self._srv_key = patch("api.purchase_service.SERVER_NEXNUM_KEY", "test_server_key")
+        self._srv_key.start()
+
+    def tearDown(self):
+        self._srv_key.stop()
 
     def test_missing_nexnum_key(self):
-        resp = client.post("/api/v1/purchase", json={"platform": "zomato", "target_status": "NOT_REGISTERED"})
-        self.assertEqual(resp.status_code, 400)
+        with patch("api.purchase_service.SERVER_NEXNUM_KEY", ""):
+            resp = client.post("/api/v1/purchase", json={"platform": "zomato", "target_status": "NOT_REGISTERED"})
+        self.assertEqual(resp.status_code, 503)
         data = resp.json()
-        self.assertEqual(data["detail"]["error"], "NEXNUM_KEY_REQUIRED")
+        self.assertEqual(data["detail"]["error"], "NEXNUM_KEY_NOT_CONFIGURED")
 
     def test_invalid_target_status(self):
         resp = client.post(
