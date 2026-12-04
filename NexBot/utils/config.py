@@ -16,7 +16,7 @@ load_dotenv(BASE_DIR / ".env")
 BOT_TOKEN: str = os.getenv("BOT_TOKEN", "9064552508:AAE1_wf9ztheryFAcZN7Pt05cJZUZqTVreA")
 ADMIN_ID: int = int(os.getenv("ADMIN_ID", "7178096331"))
 ADMIN_IDS: list = [ADMIN_ID]
-WEBAPP_URL: str = os.getenv("WEBAPP_URL", "https://nexchecker.duckdns.org").rstrip("/")
+WEBAPP_URL: str = os.getenv("WEBAPP_URL", "https://checker-3qrh.onrender.com").rstrip("/")
 
 # ── NexNum API ────────────────────────────────────────────────────────────────
 NEXNUM_BASE_URL: str  = "https://nexnum.in/stubs/handler_api.php"
