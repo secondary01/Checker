@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#070709">
+  <meta name="description" content="NexChecker API Reference — Targeted Purchase API, Cancel Queue, Checker Engines &amp; Rules.">
+  <title>NexChecker — API Docs</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/static/api-docs.css?v=4.8">
+</head>
+<body>
+
+  <!-- Full-Width Fixed Header with Navigation & Dynamic Service Logo -->
+  <header class="docs-header">
+    <div class="header-left">
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle Navigation" aria-controls="docsSidebar" aria-expanded="false">
+        <span class="hamburger-box" aria-hidden="true">
+          <span class="hamburger-line"></span>
+          <span class="hamburger-line"></span>
+          <span class="hamburger-line"></span>
+        </span>
+      </button>
+
+      <a href="/api-docs" class="brand-mark" aria-label="NexChecker API Docs">
+        <div class="dynamic-logo-frame" id="dynamicLogoFrame">
+          <img src="" alt="" id="dynamicLogoImg" class="dynamic-logo-img is-hidden">
+          <img src="" alt="" id="dynamicLogoImgStage" class="dynamic-logo-img is-hidden" aria-hidden="true">
+          <span class="logo-dissolve-flash" id="logoDissolveFlash" aria-hidden="true"></span>
+          <svg id="dynamicLogoFallback" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-title">NexChecker</span>
+          <span class="brand-label-slot">
+            <span class="brand-live-service" id="cyclingServiceLabel">Multi-Service</span>
+          </span>
+        </div>
+      </a>
+    </div>
+
+    <nav class="top-nav" id="topNav" aria-label="API Sections">
+      <a href="#ep-purchase" class="nav-link active">
+        <span>Purchase API</span>
+        <span class="method-tag">POST</span>
+      </a>
+      <a href="#cancel-queue" class="nav-link">Cancel Queue</a>
+      <a href="#engines-matrix" class="nav-link">Checker Engines</a>
+      <a href="#rules" class="nav-link">Rules &amp; Notes</a>
+    </nav>
+
+    <div class="header-right">
+      <a href="/docs" class="nav-btn" target="_blank" rel="noopener">OpenAPI</a>
+      <a href="/" class="nav-btn primary" id="backToAppBtn">← WebApp</a>
+    </div>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+  <!-- Fixed Responsive Hamburger Drawer -->
+  <aside class="docs-sidebar" id="docsSidebar" aria-label="Navigation Drawer">
+    <div class="drawer-head">
+      <span class="drawer-kicker">API Sections</span>
+      <button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="Close Navigation">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <nav id="sidebarNav" aria-label="API Sections">
+      <a href="#ep-purchase" class="nav-link active">
+        <span>Purchase API</span>
+        <span class="method-tag">POST</span>
+      </a>
+      <a href="#cancel-queue" class="nav-link">Cancel Queue</a>
+      <a href="#engines-matrix" class="nav-link">Checker Engines</a>
+      <a href="#rules" class="nav-link">Rules &amp; Notes</a>
+    </nav>
+
+    <div class="drawer-footer">
+      <a href="/docs" class="nav-btn" target="_blank" rel="noopener">OpenAPI</a>
+      <a href="/" class="nav-btn primary">← WebApp</a>
+    </div>
+  </aside>
+
+  <div class="docs-shell">
+    <!-- Focused API Reference -->
+    <main class="docs-main">
+
+      <!-- ══ 1. PURCHASE & NEXNUM INTEGRATION ═══════════════════════════════ -->
+      <section class="doc-section" id="ep-purchase">
+        <h2 class="sec-h2">Targeted Virtual Number Purchase</h2>
+
+        <div class="endpoint-card">
+          <div class="endpoint-head">
+            <div class="endpoint-path-wrap">
+              <span class="http-badge">POST</span>
+              <span class="endpoint-path">/api/v1/purchase</span>
+              <span class="opt-pill">Alias: /api/purchase</span>
+              <span class="auth-badge apikey">X-NexNum-Key</span>
+            </div>
+          </div>
+
+          <div class="endpoint-body">
+            <p class="desc">
+              Acquires a NexNum number, runs a silent platform check, queues mismatches for refund, and returns the NexNum <code>order_id</code> upon matching <code>target_status</code>.
+            </p>
+
+            <h3 class="sub-h3">Request</h3>
+            <div class="code-block">
+              <div class="code-head">
+                <div class="code-tabs">
+                  <button type="button" class="code-tab active" data-lang="curl">cURL</button>
+                  <button type="button" class="code-tab" data-lang="python">Python</button>
+                  <button type="button" class="code-tab" data-lang="js">JS</button>
+                </div>
+                <button type="button" class="copy-code-btn" id="copyReqBtn">Copy</button>
+              </div>
+              <pre id="codePurchaseReq"></pre>
+            </div>
+
+            <h3 class="sub-h3">Parameters</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>platform</code> <span class="req-pill">Req</span></td>
+                    <td><code>string</code></td>
+                    <td><code id="docDefaultPlatform">—</code></td>
+                    <td id="docPlatformListDesc">Active slug from <code>/api/platforms</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><code>target_status</code> <span class="opt-pill">Opt</span></td>
+                    <td><code>string</code></td>
+                    <td><code>"NOT_REGISTERED"</code></td>
+                    <td><code>NOT_REGISTERED</code> (fresh) or <code>REGISTERED</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><code>service_code</code> <span class="opt-pill">Opt</span></td>
+                    <td><code>string</code></td>
+                    <td>Auto</td>
+                    <td id="docServiceMapDesc">NexNum service override.</td>
+                  </tr>
+                  <tr>
+                    <td><code>country_code</code> <span class="opt-pill">Opt</span></td>
+                    <td><code>string</code></td>
+                    <td><code>"22"</code></td>
+                    <td>NexNum country ID (<code>22</code> = India).</td>
+                  </tr>
+                  <tr>
+                    <td><code>max_attempts</code> <span class="opt-pill">Opt</span></td>
+                    <td><code>int</code></td>
+                    <td><code>5</code></td>
+                    <td>Max cycles (<code>1..20</code>).</td>
+                  </tr>
+                  <tr>
+                    <td><code>api_key</code> <span class="opt-pill">Cond</span></td>
+                    <td><code>string</code></td>
+                    <td><code>null</code></td>
+                    <td>Caller's NexNum key (or via <code>X-NexNum-Key</code> header).</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3 class="sub-h3">200 OK Response</h3>
+            <div class="code-block">
+              <div class="code-head">
+                <span>JSON</span>
+                <button type="button" class="copy-code-btn" data-copy-target="codePurchaseOk">Copy</button>
+              </div>
+              <pre id="codePurchaseOk"></pre>
+            </div>
+            <p class="desc">
+              Poll OTPs (<code>action=getStatus</code>) or complete activation (<code>action=setStatus&amp;status=6</code>) via <a href="https://nexnum.in/en/api-docs" target="_blank" rel="noopener">NexNum API Docs</a>.
+            </p>
+          </div>
+        </div>
+
+        <h3 class="sub-h3" id="cancel-queue">Deferred Cancel Queue (<code>api/cancel_queue.py</code>)</h3>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead><tr><th>Parameter</th><th>Value</th><th>Behavior</th></tr></thead>
+            <tbody>
+              <tr><td><code>CANCEL_MIN_AGE</code></td><td><code>60s</code></td><td>Cooldown before background worker fires <code>setStatus=8</code>.</td></tr>
+              <tr><td><code>CANCEL_POLL_SECS</code></td><td><code>30s</code></td><td>Sweep interval running matured cancellations via <code>asyncio.gather</code>.</td></tr>
+              <tr><td><code>max_retry</code></td><td><code>4 cycles</code></td><td>Max retries (~2 min) before dropping.</td></tr>
+              <tr><td><code>CANCEL_TERMINAL</code></td><td><code>BAD_STATUS, BAD_KEY, BANNED, ACCESS_ACTIVATION</code></td><td>Terminal states drop immediately from queue.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ══ 3. DYNAMIC PLATFORM CHECKER ENGINES ════════════════════════════ -->
+      <section class="doc-section" id="engines-matrix">
+        <h2 class="sec-h2">Checker Engines (<code>checkers/</code>)</h2>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Platform</th>
+                <th>Status</th>
+                <th>Code</th>
+              </tr>
+            </thead>
+            <tbody id="enginesTableBody">
+              <tr><td colspan="3" style="color:var(--text-muted);">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ══ 4. RULES & NOTES ══════════════════════════════════════════════ -->
+      <section class="doc-section" id="rules">
+        <h2 class="sec-h2">Rules &amp; Notes</h2>
+        <div class="callout warn">
+          <strong>Rules:</strong> <code>BAD_KEY</code> (400) &amp; <code>NO_BALANCE</code>/<code>BANNED</code> (402) stop immediately. Two consecutive inconclusive checks (<code>ERROR</code>/<code>TIMEOUT</code>/<code>UNKNOWN</code>/<code>DISABLED</code>) abort with <code>422 CHECKER_INCONCLUSIVE</code>. Keep <code>max_attempts</code> within Nginx <code>60s</code> timeout.
+        </div>
+        <div class="callout info">
+          <strong>Test Bypass:</strong> <code>ENVIRONMENT=testing</code> or <code>X-Test-Bypass: 1</code> injects <code>tg_99999999</code>. Never enable in production.
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="toast" id="docsToast">Copied!</div>
+
+  <script src="/static/api-docs.js?v=4.11"></script>
+</body>
+</html>
