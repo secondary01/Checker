@@ -52,6 +52,12 @@ def clean_phone(raw: str) -> str:
     return digits[-10:] if len(digits) >= 10 else digits
 
 
+def _proxy_url():
+    """Residential proxy URL for httpx, or None when not configured."""
+    url = (os.getenv("PROXY") or os.getenv("PLAYWRIGHT_PROXY") or "").strip()
+    return url or None
+
+
 @dataclass
 class CheckResult:
     number: str
@@ -330,6 +336,7 @@ class MeeshoClient:
                 timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
                 limits=httpx.Limits(max_keepalive_connections=5, max_connections=10, keepalive_expiry=5.0),
                 http2=False,
+                proxy=_proxy_url(),
             )
         return self
 
@@ -346,6 +353,7 @@ class MeeshoClient:
                 timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
                 limits=httpx.Limits(max_keepalive_connections=5, max_connections=10, keepalive_expiry=5.0),
                 http2=False,
+                proxy=_proxy_url(),
             )
         return self
 

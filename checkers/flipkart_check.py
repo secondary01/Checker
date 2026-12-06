@@ -106,6 +106,18 @@ def pretty_print(result: dict) -> None:
         print(f"Result: {result}")
 
 
+def _proxies():
+    """Proxy dict for requests/curl_cffi, or None when no proxy is configured.
+
+    Uses the same residential proxy env vars as the Playwright browser
+    engine (PROXY / PLAYWRIGHT_PROXY), so Flipkart checks come from the
+    residential Indian IP instead of the datacenter IP.
+    """
+    import os
+    url = (os.getenv("PROXY") or os.getenv("PLAYWRIGHT_PROXY") or "").strip()
+    return {"http": url, "https": url} if url else None
+
+
 def _post(url: str, payload: dict) -> tuple[int, Any]:
     if HAS_CFFI:
         r = cffi_requests.post(
@@ -114,13 +126,14 @@ def _post(url: str, payload: dict) -> tuple[int, Any]:
             json=payload,
             timeout=TIMEOUT,
             impersonate="chrome131",
+            proxies=_proxies(),
         )
         try:
             return r.status_code, r.json()
         except Exception:
             return r.status_code, r.text
 
-    r = requests.post(url, headers=BASE_HEADERS, json=payload, timeout=TIMEOUT)
+    r = requests.post(url, headers=BASE_HEADERS, json=payload, timeout=TIMEOUT, proxies=_proxies())
     try:
         return r.status_code, r.json()
     except Exception:

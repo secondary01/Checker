@@ -46,6 +46,16 @@ ZOMATO_CHECKER_URL = os.getenv(
 # 2. In-repo directory: PROJECT_ROOT / "zomato_accounts"
 # 3. In-repo data directory: PROJECT_ROOT / "data" / "zomato_accounts"
 # 4. Sibling repo: PROJECT_ROOT.parent / "NexZomato" / "server" / "data" / "accounts"
+def _proxies():
+    """Proxy dict for requests, or None when no proxy is configured.
+
+    Only for calls to Zomato's own API (api.zomato.com). The local
+    NexZomato checker service (127.0.0.1) must NOT go through the proxy.
+    """
+    url = (os.getenv("PROXY") or os.getenv("PLAYWRIGHT_PROXY") or "").strip()
+    return {"http": url, "https": url} if url else None
+
+
 def get_accounts_dir() -> Optional[Path]:
     env_dir = os.getenv("ZOMATO_ACCOUNTS_DIR")
     if env_dir and Path(env_dir).is_dir():
@@ -195,6 +205,7 @@ def _refresh_token(account: Dict[str, Any]) -> Optional[str]:
             headers=headers,
             data={"scope": "offline openid", "rurl": "https://api.zomato.com"},
             timeout=TIMEOUT,
+            proxies=_proxies(),
         )
         if resp.status_code == 200:
             res_json = resp.json()
@@ -275,13 +286,13 @@ def _check_account_sync(m10: str, account: Dict[str, Any]) -> dict:
 
     headers = _build_api_headers(account, token)
     try:
-        s_resp = requests.post(SYNC_ENDPOINT, headers=headers, json=sync_payload, timeout=TIMEOUT)
+        s_resp = requests.post(SYNC_ENDPOINT, headers=headers, json=sync_payload, timeout=TIMEOUT, proxies=_proxies())
         if s_resp.status_code in (400, 401, 403):
             refreshed = _refresh_token(account)
             if refreshed:
                 token = refreshed
                 headers = _build_api_headers(account, token)
-                requests.post(SYNC_ENDPOINT, headers=headers, json=sync_payload, timeout=TIMEOUT)
+                requests.post(SYNC_ENDPOINT, headers=headers, json=sync_payload, timeout=TIMEOUT, proxies=_proxies())
     except Exception:
         pass
 
@@ -299,13 +310,13 @@ def _check_account_sync(m10: str, account: Dict[str, Any]) -> dict:
     }
 
     try:
-        r = requests.post(GET_ENDPOINT, headers=headers, json=get_payload, timeout=TIMEOUT)
+        r = requests.post(GET_ENDPOINT, headers=headers, json=get_payload, timeout=TIMEOUT, proxies=_proxies())
         if r.status_code in (400, 401, 403):
             refreshed = _refresh_token(account)
             if refreshed:
                 token = refreshed
                 headers = _build_api_headers(account, token)
-                r = requests.post(GET_ENDPOINT, headers=headers, json=get_payload, timeout=TIMEOUT)
+                r = requests.post(GET_ENDPOINT, headers=headers, json=get_payload, timeout=TIMEOUT, proxies=_proxies())
 
         if r.status_code != 200:
             return {"status": "AUTH_ERROR", "code": r.status_code}
