@@ -297,7 +297,7 @@
 
   const sections = document.querySelectorAll('section.doc-section, h3[id]');
   window.addEventListener('scroll', () => {
-    let currentId = 'ep-purchase';
+    let currentId = 'engines-matrix';
     const scrollPos = window.scrollY + 120;
     sections.forEach((sec) => {
       if (sec.offsetTop <= scrollPos && sec.id) currentId = sec.id;
@@ -493,7 +493,6 @@
         rawCode =
 `curl -X POST "${url}" \\
   -H "Content-Type: application/json" \\
-  -H "X-NexNum-Key: YOUR_NEXNUM_KEY" \\
   -d '${payloadPretty}'`;
       } else if (activeLang === 'python') {
         rawCode =
@@ -502,7 +501,6 @@
 resp = requests.post(
     "${url}",
     headers={
-        "X-NexNum-Key": "YOUR_NEXNUM_KEY",
     },
     json=${payloadPretty},
     timeout=60,
@@ -514,7 +512,6 @@ print(resp.status_code, resp.json())`;
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "X-NexNum-Key": "YOUR_NEXNUM_KEY",
   },
   body: JSON.stringify(${payloadPretty}),
 });
@@ -555,10 +552,6 @@ const data = await resp.json();`;
             cancellation: 'QUEUED_DEFERRED',
           },
         ],
-        nexnum_direct_usage: {
-          get_status_url: 'https://nexnum.in/stubs/handler_api.php?action=getStatus&id=1791225496122425077082&format=json',
-          cancel_url: 'https://nexnum.in/stubs/handler_api.php?action=setStatus&id=1791225496122425077082&status=8&format=json',
-        },
       }, null, 2);
       renderCodeLines(el.codePurchaseOk, highlightJSON(jsonStr), jsonStr);
     }

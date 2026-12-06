@@ -41,7 +41,7 @@ own browser.
   that many WAFs treat as a bot.
 - **HTTP checkers** (Flipkart, BigBasket) now build their headers from the same
   identity instead of their own old copies.
-- **Bot clients** (Meesho, Myntra, NexNum) no longer announce themselves as a bot:
+- **Bot clients** (Meesho, Myntra) no longer announce themselves as a bot:
   the old `Chrome/154` / `Chrome/156` (versions that do not exist) and
   `NexChecker-Bot/2.0` values are replaced with the shared desktop Chrome.
 
@@ -196,8 +196,6 @@ This copy of NexChecker contains the following bug fixes.
 - **Restored sessions could show the wrong result** after a restart: the reboot path
   read `myn_result`, which the order loader does not return. It now uses
   `check_result` (with `myn_result` as fallback).
-- **`NEXNUM_BASE_URL` from `.env` was ignored** (endpoint hard-coded). The environment
-  variable is now honoured.
 
 ## Web app (`web/`)
 

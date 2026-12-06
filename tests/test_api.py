@@ -44,7 +44,6 @@ class TestNexCheckerAPI(unittest.TestCase):
         self.assertIn("bigbasket", keys)
         self.assertIn("meesho", keys)
         for p in data["platforms"]:
-            self.assertIn("service_code", p)
             self.assertNotIn("module", p)
             self.assertNotIn("mechanism", p)
 
@@ -65,8 +64,8 @@ class TestNexCheckerAPI(unittest.TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertIn("text/html", resp.headers.get("content-type", ""))
             self.assertIn("NexChecker", resp.text)
-            self.assertIn("/api/v1/purchase", resp.text)
-            self.assertIn("Targeted Virtual Number Purchase", resp.text)
+            self.assertNotIn("/api/v1/purchase", resp.text)
+            self.assertNotIn("Targeted Virtual Number Purchase", resp.text)
             self.assertIn("Checker Engines", resp.text)
             self.assertIn("Rules &amp; Notes", resp.text)
             self.assertIn("X-Test-Bypass", resp.text)
@@ -113,12 +112,12 @@ class TestNexCheckerAPI(unittest.TestCase):
         self.assertIn("el.cyclingServiceLabel.textContent = p.label;", js_resp.text)
         self.assertIn("aria-expanded", js_resp.text)
         self.assertIn("Escape", js_resp.text)
-        self.assertIn("currentId = 'ep-purchase'", js_resp.text)
+        self.assertIn("currentId = 'engines-matrix'", js_resp.text)
         self.assertNotIn("p.module", js_resp.text)
         self.assertNotIn("p.mechanism", js_resp.text)
         self.assertNotIn("YOUR_SERVER_API_KEY", js_resp.text)
-        self.assertIn("YOUR_NEXNUM_KEY", js_resp.text)
-        self.assertIn("&format=json", js_resp.text)
+        self.assertNotIn("YOUR_NEXNUM_KEY", js_resp.text)
+        self.assertNotIn("&format=json", js_resp.text)
         self.assertNotIn("api_key=", js_resp.text)
 
     def test_bot_webhook_endpoint(self):
@@ -133,7 +132,7 @@ class TestNexCheckerAPI(unittest.TestCase):
 
         spec = client.get("/openapi.json").json()
         paths = set(spec.get("paths", {}).keys())
-        expected_visible = {"/api/health", "/api/platforms", "/api/purchase", "/api-docs"}
+        expected_visible = {"/api/health", "/api/platforms", "/api-docs"}
         self.assertEqual(paths, expected_visible)
         self.assertEqual(set(spec["paths"]["/api-docs"].keys()), {"get"})
         self.assertEqual(client.head("/api-docs").status_code, 200)
@@ -212,10 +211,14 @@ class TestNexCheckerAPI(unittest.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
-        self.assertEqual(len(data["platforms"]), 13)
+        # Every platform with a working checker must answer (amazon/swiggy have
+        # no checker, so they appear in /api/platforms but not in check-all)
+        platforms_resp = client.get("/api/platforms")
+        listed = {p["key"] for p in platforms_resp.json()["platforms"]}
+        self.assertTrue(set(data["platforms"]).issubset(listed))
         self.assertEqual(data["platforms"]["flipkart"]["status"], "NOT_REGISTERED")
         self.assertEqual(data["summary"]["fresh"], 1)
-        self.assertEqual(data["summary"]["errors"], 12)
+        self.assertEqual(data["summary"]["errors"], len(data["platforms"]) - 1)
 
 if __name__ == "__main__":
     unittest.main()

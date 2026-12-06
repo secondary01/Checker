@@ -46,11 +46,7 @@
     </div>
 
     <nav class="top-nav" id="topNav" aria-label="API Sections">
-      <a href="#ep-purchase" class="nav-link active">
-        <span>Purchase API</span>
-        <span class="method-tag">POST</span>
-      </a>
-      <a href="#cancel-queue" class="nav-link">Cancel Queue</a>
+      <a href="#engines-matrix" class="nav-link active">Checker Engines</a>
       <a href="#engines-matrix" class="nav-link">Checker Engines</a>
       <a href="#rules" class="nav-link">Rules &amp; Notes</a>
     </nav>
@@ -75,12 +71,7 @@
     </div>
 
     <nav id="sidebarNav" aria-label="API Sections">
-      <a href="#ep-purchase" class="nav-link active">
-        <span>Purchase API</span>
-        <span class="method-tag">POST</span>
-      </a>
-      <a href="#cancel-queue" class="nav-link">Cancel Queue</a>
-      <a href="#engines-matrix" class="nav-link">Checker Engines</a>
+      <a href="#engines-matrix" class="nav-link active">Checker Engines</a>
       <a href="#rules" class="nav-link">Rules &amp; Notes</a>
     </nav>
 
@@ -93,111 +84,6 @@
   <div class="docs-shell">
     <!-- Focused API Reference -->
     <main class="docs-main">
-
-      <!-- ══ 1. PURCHASE & NEXNUM INTEGRATION ═══════════════════════════════ -->
-      <section class="doc-section" id="ep-purchase">
-        <h2 class="sec-h2">Targeted Virtual Number Purchase</h2>
-
-        <div class="endpoint-card">
-          <div class="endpoint-head">
-            <div class="endpoint-path-wrap">
-              <span class="http-badge">POST</span>
-              <span class="endpoint-path">/api/v1/purchase</span>
-              <span class="opt-pill">Alias: /api/purchase</span>
-              <span class="auth-badge apikey">X-NexNum-Key</span>
-            </div>
-          </div>
-
-          <div class="endpoint-body">
-            <p class="desc">
-              Acquires a NexNum number, runs a silent platform check, queues mismatches for refund, and returns the NexNum <code>order_id</code> upon matching <code>target_status</code>.
-            </p>
-
-            <h3 class="sub-h3">Request</h3>
-            <div class="code-block">
-              <div class="code-head">
-                <div class="code-tabs">
-                  <button type="button" class="code-tab active" data-lang="curl">cURL</button>
-                  <button type="button" class="code-tab" data-lang="python">Python</button>
-                  <button type="button" class="code-tab" data-lang="js">JS</button>
-                </div>
-                <button type="button" class="copy-code-btn" id="copyReqBtn">Copy</button>
-              </div>
-              <pre id="codePurchaseReq"></pre>
-            </div>
-
-            <h3 class="sub-h3">Parameters</h3>
-            <div class="table-wrap">
-              <table class="doc-table">
-                <thead><tr><th>Field</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td><code>platform</code> <span class="req-pill">Req</span></td>
-                    <td><code>string</code></td>
-                    <td><code id="docDefaultPlatform">—</code></td>
-                    <td id="docPlatformListDesc">Active slug from <code>/api/platforms</code>.</td>
-                  </tr>
-                  <tr>
-                    <td><code>target_status</code> <span class="opt-pill">Opt</span></td>
-                    <td><code>string</code></td>
-                    <td><code>"NOT_REGISTERED"</code></td>
-                    <td><code>NOT_REGISTERED</code> (fresh) or <code>REGISTERED</code>.</td>
-                  </tr>
-                  <tr>
-                    <td><code>service_code</code> <span class="opt-pill">Opt</span></td>
-                    <td><code>string</code></td>
-                    <td>Auto</td>
-                    <td id="docServiceMapDesc">NexNum service override.</td>
-                  </tr>
-                  <tr>
-                    <td><code>country_code</code> <span class="opt-pill">Opt</span></td>
-                    <td><code>string</code></td>
-                    <td><code>"22"</code></td>
-                    <td>NexNum country ID (<code>22</code> = India).</td>
-                  </tr>
-                  <tr>
-                    <td><code>max_attempts</code> <span class="opt-pill">Opt</span></td>
-                    <td><code>int</code></td>
-                    <td><code>5</code></td>
-                    <td>Max cycles (<code>1..20</code>).</td>
-                  </tr>
-                  <tr>
-                    <td><code>api_key</code> <span class="opt-pill">Cond</span></td>
-                    <td><code>string</code></td>
-                    <td><code>null</code></td>
-                    <td>Caller's NexNum key (or via <code>X-NexNum-Key</code> header).</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <h3 class="sub-h3">200 OK Response</h3>
-            <div class="code-block">
-              <div class="code-head">
-                <span>JSON</span>
-                <button type="button" class="copy-code-btn" data-copy-target="codePurchaseOk">Copy</button>
-              </div>
-              <pre id="codePurchaseOk"></pre>
-            </div>
-            <p class="desc">
-              Poll OTPs (<code>action=getStatus</code>) or complete activation (<code>action=setStatus&amp;status=6</code>) via <a href="https://nexnum.in/en/api-docs" target="_blank" rel="noopener">NexNum API Docs</a>.
-            </p>
-          </div>
-        </div>
-
-        <h3 class="sub-h3" id="cancel-queue">Deferred Cancel Queue (<code>api/cancel_queue.py</code>)</h3>
-        <div class="table-wrap">
-          <table class="doc-table">
-            <thead><tr><th>Parameter</th><th>Value</th><th>Behavior</th></tr></thead>
-            <tbody>
-              <tr><td><code>CANCEL_MIN_AGE</code></td><td><code>60s</code></td><td>Cooldown before background worker fires <code>setStatus=8</code>.</td></tr>
-              <tr><td><code>CANCEL_POLL_SECS</code></td><td><code>30s</code></td><td>Sweep interval running matured cancellations via <code>asyncio.gather</code>.</td></tr>
-              <tr><td><code>max_retry</code></td><td><code>4 cycles</code></td><td>Max retries (~2 min) before dropping.</td></tr>
-              <tr><td><code>CANCEL_TERMINAL</code></td><td><code>BAD_STATUS, BAD_KEY, BANNED, ACCESS_ACTIVATION</code></td><td>Terminal states drop immediately from queue.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
 
       <!-- ══ 3. DYNAMIC PLATFORM CHECKER ENGINES ════════════════════════════ -->
       <section class="doc-section" id="engines-matrix">

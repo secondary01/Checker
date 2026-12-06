@@ -103,18 +103,11 @@ except Exception:  # pragma: no cover - browsers simply stay unavailable
     browser_engine = None
 
 from api.auth import (
-    enforce_api_access,
     enforce_authenticated_identity,
     get_request_identity,
     verify_telegram_init_data_detailed,
 )
-from api.cancel_queue import cancel_queue
 from api.history_manager import history_manager
-from api.purchase_service import (
-    DEFAULT_PLATFORM_SERVICES,
-    PurchaseRequest,
-    execute_targeted_purchase,
-)
 
 
 # ------------------------------------------------------------
@@ -489,7 +482,6 @@ async def lifespan(app: FastAPI):
     print("  NexChecker Unified API Starting Up...")
     print(f"  Project Root: {PROJECT_ROOT}")
     print("=" * 60)
-    cancel_queue.start()
 
     # Self-healing browser setup: a fresh install has no Playwright browser yet,
     # and that single missing download is what made 8 engines look "unavailable".
@@ -505,7 +497,6 @@ async def lifespan(app: FastAPI):
         browser_engine.start_probe()
 
     yield
-    await cancel_queue.stop()
     print("NexChecker API shutdown complete.")
 
 
@@ -829,7 +820,7 @@ async def engine_setup_start():
 
 @app.get("/api/platforms")
 async def list_platforms():
-    """List all supported platforms with live engine availability and NexNum service metadata."""
+    """List all supported platforms with live engine availability."""
     platforms = []
     for p in _PLATFORM_REGISTRY:
         if not p["enabled"] or p["engine_fn"] is None:
@@ -845,7 +836,6 @@ async def list_platforms():
                 "status": status,
                 "setup_hint": hint,
                 "category": p["category"],
-                "service_code": DEFAULT_PLATFORM_SERVICES.get(p["key"], ""),
             }
         )
     return {
@@ -1031,38 +1021,6 @@ async def check_batch_phones(req: BatchCheckRequest, request: Request):
     }
 
 
-# ------------------------------------------------------------
-# Targeted Virtual Number Purchase Engine (NexNum Integration)
-# ------------------------------------------------------------
-@app.post("/api/v1/purchase", include_in_schema=False)
-@app.post("/api/purchase")
-async def purchase_targeted_number(req: PurchaseRequest, request: Request):
-    """Purchase a virtual number from NexNum and verify registration status.
-
-    Only numbers matching target_status (REGISTERED or NOT_REGISTERED) are returned.
-    Discarded non-matching numbers are queued for deferred cancellation and refund.
-    """
-    # Enforce API Key authentication if configured (Question 4, Option A)
-    enforce_api_access(request)
-
-    # Resolve NexNum API Key from header or body (Question 1, Option A)
-    nexnum_key = (
-        request.headers.get("X-NexNum-Key")
-        or request.headers.get("x-nexnum-key")
-        or req.api_key
-        or ""
-    ).strip()
-
-    res = await execute_targeted_purchase(req, nexnum_key, _execute_check)
-    if not res.get("success"):
-        err = res.get("error", "UNKNOWN_ERROR")
-        if err in ("NEXNUM_KEY_REQUIRED", "INVALID_TARGET_STATUS", "BAD_KEY"):
-            raise HTTPException(status_code=400, detail=res)
-        if err in ("NO_BALANCE", "BANNED"):
-            raise HTTPException(status_code=402, detail=res)
-        raise HTTPException(status_code=422, detail=res)
-
-    return res
 
 
 # ------------------------------------------------------------

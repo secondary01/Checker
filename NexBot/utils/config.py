@@ -13,10 +13,7 @@ load_dotenv(BASE_DIR / ".env")
 BOT_TOKEN: str = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL: str = os.getenv("WEBAPP_URL", "https://nexchecker.duckdns.org").rstrip("/")
 
-# ── NexNum API ────────────────────────────────────────────────────────────────
-NEXNUM_BASE_URL: str  = os.getenv("NEXNUM_BASE_URL", "https://nexnum.in/stubs/handler_api.php")
-
-# Service codes on NexNum — configurable via .env
+# ── Service codes (per-platform, configurable via .env) ─────────────────────
 MYNTRA_SERVICE_CODE:    str = os.getenv("MYNTRA_SERVICE_CODE", os.getenv("SERVICE_CODE", "nl"))
 SERVICE_CODE:           str = MYNTRA_SERVICE_CODE    # Legacy alias kept for backward compat
 COUNTRY_CODE:           str = "22"    # India
@@ -42,17 +39,7 @@ MYNTRA_PROXY: str = PROXY  # alias for backward compatibility
 DATA_DIR: Path = BASE_DIR / "data" / "users"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-# ── Loop behaviour ────────────────────────────────────────────────────────────
-MAX_ATTEMPTS:      int   = 20    # Max loop iterations before giving up
-BULK_DELAY:        float = 0.4   # Seconds between loop iterations
-MIN_BALANCE:       float = 1.0   # Stop loop if user balance < this (₹)
+# ── Timeouts ──────────────────────────────────────────────────────────────────
 REQUEST_TIMEOUT:   int   = 15    # aiohttp total timeout (seconds)
 MAX_HEAL_RETRIES:  int   = 3     # Myntra CHALLENGE auto-heal retries
-NO_NUMBERS_RETRY:  int   = 3     # Retries when NexNum returns NO_NUMBERS
-NO_NUMBERS_DELAY:  float = 3.0   # Seconds to wait between NO_NUMBERS retries
-
-# ── Cancel queue timing ───────────────────────────────────────────────────────
-CANCEL_MIN_AGE:      float = 60    # Min seconds since purchase before cancel attempt
-CANCEL_POLL_SECS:    int   = 30    # Background cancel-worker wake interval (seconds)
-AUTO_CANCEL_TIMEOUT: int   = 10 * 60  # 10 minutes: auto-cancel order if no SMS received
 

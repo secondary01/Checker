@@ -28,7 +28,6 @@ Open `.env` and set at least:
 | Setting | What it is |
 |---|---|
 | `BOT_TOKEN` | Telegram bot token from @BotFather (needed for the bot) |
-| `NEXNUM_API_KEY` | NexNum key (only for buying virtual numbers) |
 | `ZOMATO_CHECKER_URL` | Optional: URL of the separate NexZomato service |
 
 Everything else has a sensible default.

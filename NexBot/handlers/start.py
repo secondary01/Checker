@@ -1,20 +1,20 @@
-"""NexBot — /start, /setkey, /mystats, /delkey, /help + API key flow handler.
+"""NexBot — /start, /mystats, /help + Check All / direct-check handler.
 
-API Key Flow (button-based, no commands needed):
-  1. /start or [🔑 Set API Key] button → prompt screen
-  2. User sends any text matching nxn_... → auto-detect, save, delete msg, success
-  3. If user sends something else while waiting → ignore / re-prompt
-  4. [🗑 Delete Key] → confirm prompt → delete → success → back to welcome
+No API key, no buying, no third-party service — every feature is open to
+everyone. Two ways to check a number:
+  1. Check All — one number, every platform at once (button or /checkall).
+  2. Direct check — tap one platform (or /<platform>), send a number, get
+     that platform's verdict only.
 
-State: _waiting_key = {user_id: wait_msg_id} tracks who we're waiting a key from.
-State: _waiting_checkall = {user_id: prompt_msg_id} tracks who we're waiting a
-number from for the one-tap Check All (no API key needed).
+State: _waiting_checkall = {user_id: prompt_msg_id} tracks who we're waiting
+a number from for Check All.
+State: _waiting_direct = {user_id: (platform_key, prompt_msg_id)} tracks who
+we're waiting a number from for a one-platform direct check.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
-import re
 
 import sys
 from pathlib import Path
@@ -32,29 +32,34 @@ from telebot.types import (
 
 try:
     from NexBot.utils.config import WEBAPP_URL
-    from NexBot.core.nexnum_api import nexnum_client
     from NexBot.core import user_store
     from NexBot.utils.formatting import (
-        sc, build_welcome_msg, build_stats_msg, format_balance
+        sc, build_welcome_msg, build_stats_msg
     )
 except ImportError:
     from utils.config import WEBAPP_URL  # type: ignore
-    from core.nexnum_api import nexnum_client  # type: ignore
     from core import user_store  # type: ignore
     from utils.formatting import (  # type: ignore
-        sc, build_welcome_msg, build_stats_msg, format_balance
+        sc, build_welcome_msg, build_stats_msg
     )
 
 logger = logging.getLogger(__name__)
 
-# Pattern: NexNum API keys start with nxn_ followed by alphanumerics
-_NEXNUM_KEY_RE = re.compile(r"^nxn_[A-Za-z0-9_\-]{10,}$")
-
-# {user_id: prompt_message_id} — we're waiting for the user to send their key
-_waiting_key: dict[int, int] = {}
-
 # {user_id: prompt_message_id} — we're waiting for the user to send a number for Check All
 _waiting_checkall: dict[int, int] = {}
+
+# {user_id: (platform_key, prompt_message_id)} — waiting for a number for one platform
+_waiting_direct: dict[int, tuple[str, int]] = {}
+
+
+def _clean_digits(text: str) -> str:
+    """Normalise any pasted number to a 10-digit Indian mobile number ('' if bad)."""
+    digits = "".join(c for c in (text or "") if c.isdigit())
+    if digits.startswith("91") and len(digits) >= 11:
+        digits = digits[2:]
+    if len(digits) > 10:
+        digits = digits[-10:]
+    return digits if len(digits) == 10 else ""
 
 
 async def run_check_all(mobile: str, timeout: float = 30.0) -> list[tuple[str, str, dict]]:
@@ -96,6 +101,33 @@ async def run_check_all(mobile: str, timeout: float = 30.0) -> list[tuple[str, s
     return await asyncio.gather(*(_one(k, lbl, c) for k, lbl, c in items))
 
 
+async def run_direct_check(platform_key: str, mobile: str, timeout: float = 30.0) -> tuple[str, dict] | None:
+    """Check one number on one platform directly. Returns (label, result) or None."""
+    try:
+        try:
+            from NexBot.utils.platforms import get_platforms
+        except ImportError:
+            from utils.platforms import get_platforms  # type: ignore
+        platform = get_platforms().get(platform_key)
+    except Exception as exc:
+        logger.error("[DirectCheck] platform registry unavailable: %s", exc)
+        return None
+    if platform is None:
+        return None
+    checker = getattr(platform, "checker", None)
+    if checker is None:
+        return (platform.label, {"status": "ERROR", "error": "Checker not available"})
+    try:
+        res = await asyncio.wait_for(checker.check_number(mobile), timeout=timeout)
+    except asyncio.TimeoutError:
+        res = {"status": "TIMEOUT", "error": f"{platform.label} did not answer in {timeout:.0f}s"}
+    except Exception as exc:
+        res = {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
+    if not isinstance(res, dict):
+        res = {"status": "REGISTERED" if res else "NOT_REGISTERED"}
+    return (platform.label, res)
+
+
 class StartHandler:
     def __init__(self, bot: AsyncTeleBot) -> None:
         self.bot = bot
@@ -103,274 +135,40 @@ class StartHandler:
     # ── Welcome screen ────────────────────────────────────────────────────────
 
     async def handle_start(self, message: Message) -> None:
-        user_id = message.from_user.id
-        chat_id = message.chat.id
-        api_key = await user_store.get_api_key(user_id)
-
-        balance: float | None = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
-
         await self.bot.send_message(
-            chat_id,
-            build_welcome_msg(bool(api_key), balance),
-            reply_markup=_home_markup(bool(api_key)),
+            message.chat.id,
+            build_welcome_msg(),
+            reply_markup=_home_markup(),
             parse_mode="HTML",
         )
 
-    # ── /setkey shortcut → trigger key prompt ────────────────────────────────
-
-    async def handle_setkey(self, message: Message) -> None:
-        """If key given inline (/setkey nxn_xxx), process directly.
-        Otherwise, show the prompt screen (same as button flow).
-        """
-        user_id = message.from_user.id
-        chat_id = message.chat.id
-        parts   = message.text.strip().split(maxsplit=1)
-
-        if len(parts) >= 2 and parts[1].strip():
-            api_key = parts[1].strip()
-            try:
-                await self.bot.delete_message(chat_id, message.message_id)
-            except Exception:
-                pass
-            await self._validate_and_save(user_id, chat_id, api_key, reply_to=None)
-        else:
-            await self._show_key_prompt(user_id, chat_id)
-
-    # ── Key prompt screen ─────────────────────────────────────────────────────
-
-    async def show_key_prompt_callback(self, user_id: int, chat_id: int, msg_id: int) -> None:
-        """Called from CallbackHandler when [🔑 Set API Key] is tapped.
-        Edits the existing message to the prompt screen.
-        """
-        kb = InlineKeyboardMarkup()
-        kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:setkey_cancel:global"))
-
-        prompt_text = (
-            f"<blockquote><b>🔑 {sc('Set Api Key')}</b></blockquote>\n\n"
-            f"📨  {sc('Send Your NexNum Api Key As A Message')}:\n\n"
-            f"<code>nxn_live_xxxxxxxxxxxxxxxxxxxxxxx</code>\n\n"
-            f"<blockquote>{sc('Get Your Key At')}\n"
-            f"nexnum.in/en/dashboard/settings\n\n"
-            f"⚠️  {sc('Your Message Will Be Deleted Automatically For Security.')}</blockquote>"
-        )
-
+    async def show_home(self, user_id: int, chat_id: int, msg_id: int) -> None:
+        """Edit a message back to the home menu."""
         try:
             await self.bot.edit_message_text(
                 chat_id=chat_id, message_id=msg_id,
-                text=prompt_text, reply_markup=kb, parse_mode="HTML",
-            )
-        except Exception:
-            sent   = await self.bot.send_message(chat_id, prompt_text, reply_markup=kb, parse_mode="HTML")
-            msg_id = sent.message_id
-
-        _waiting_key[user_id] = msg_id
-
-    async def _show_key_prompt(self, user_id: int, chat_id: int) -> None:
-        """Send a fresh key prompt message (for /setkey with no args)."""
-        kb = InlineKeyboardMarkup()
-        kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:setkey_cancel:global"))
-
-        sent = await self.bot.send_message(
-            chat_id,
-            f"<blockquote><b>🔑 {sc('Set Api Key')}</b></blockquote>\n\n"
-            f"📨  {sc('Send Your NexNum Api Key As A Message')}:\n\n"
-            f"<code>nxn_live_xxxxxxxxxxxxxxxxxxxxxxx</code>\n\n"
-            f"<blockquote>{sc('Get Your Key At')}\n"
-            f"nexnum.in/en/dashboard/settings\n\n"
-            f"⚠️  {sc('Your Message Will Be Deleted Automatically For Security.')}</blockquote>",
-            reply_markup=kb,
-            parse_mode="HTML",
-        )
-        _waiting_key[user_id] = sent.message_id
-
-    # ── Incoming message handler (called from bot.py for ALL text messages) ───
-
-    async def handle_text_message(self, message: Message) -> bool:
-        """Try to intercept the message as a Check All number or an API key input.
-
-        Returns True if handled (suppress further processing), False otherwise.
-        """
-        # Check All number input takes priority over API key input
-        if await self.handle_checkall_text(message):
-            return True
-
-        user_id = message.from_user.id
-        chat_id = message.chat.id
-        text    = (message.text or "").strip()
-
-        if user_id not in _waiting_key:
-            return False
-
-        prompt_msg_id = _waiting_key[user_id]
-
-        try:
-            await self.bot.delete_message(chat_id, message.message_id)
-        except Exception:
-            pass
-
-        if _NEXNUM_KEY_RE.match(text):
-            del _waiting_key[user_id]
-            await self._validate_and_save(user_id, chat_id, text, reply_to=prompt_msg_id)
-        else:
-            kb = InlineKeyboardMarkup()
-            kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:setkey_cancel:global"))
-            try:
-                await self.bot.edit_message_text(
-                    chat_id=chat_id, message_id=prompt_msg_id,
-                    text=(
-                        f"<blockquote><b>🔑 {sc('Set Api Key')}</b></blockquote>\n\n"
-                        f"⚠️  <b>{sc('Invalid Key Format.')}</b>\n"
-                        f"{sc('NexNum Keys Start With')} <code>nxn_</code>\n\n"
-                        f"📨  {sc('Please Send Your Key Again')}:\n\n"
-                        f"<code>nxn_live_xxxxxxxxxxxxxxxxxxxxxxx</code>"
-                    ),
-                    reply_markup=kb, parse_mode="HTML",
-                )
-            except Exception:
-                pass
-
-        return True
-
-    # ── Validate + save key ───────────────────────────────────────────────────
-
-    async def _validate_and_save(
-        self, user_id: int, chat_id: int, api_key: str, reply_to: int | None,
-    ) -> None:
-        validating_text = f"⏳  <b>{sc('Validating Api Key…')}</b>"
-
-        if reply_to:
-            try:
-                await self.bot.edit_message_text(
-                    chat_id=chat_id, message_id=reply_to,
-                    text=validating_text, parse_mode="HTML", reply_markup=None,
-                )
-            except Exception:
-                reply_to = None
-
-        if not reply_to:
-            sent     = await self.bot.send_message(chat_id, validating_text, parse_mode="HTML")
-            reply_to = sent.message_id
-
-        bal = await nexnum_client.get_balance(api_key)
-
-        if not bal["ok"]:
-            kb = InlineKeyboardMarkup()
-            kb.add(InlineKeyboardButton(f"🔑  {sc('Try Again')}", callback_data="nex:setkey_prompt:global"))
-            try:
-                await self.bot.edit_message_text(
-                    chat_id=chat_id, message_id=reply_to,
-                    text=(
-                        f"❌  <b>{sc('Invalid Api Key')}</b>\n\n"
-                        f"<blockquote>{sc('NexNum Rejected This Key.')}\n"
-                        f"<code>{bal.get('error', 'Unknown error')}</code></blockquote>"
-                    ),
-                    reply_markup=kb, parse_mode="HTML",
-                )
-            except Exception:
-                pass
-            return
-
-        await user_store.set_api_key(user_id, api_key)
-
-        # Success — show home screen with all platform buttons
-        kb = _home_markup(True)
-        try:
-            await self.bot.edit_message_text(
-                chat_id=chat_id, message_id=reply_to,
-                text=(
-                    f"<blockquote><b>✅ {sc('Api Key Saved!')}</b></blockquote>\n\n"
-                    f"💎  <b>{sc('Balance')}:</b>  <code>{format_balance(bal['balance'])}</code>\n\n"
-                    f"<blockquote>🔒 {sc('Your Key Is Stored Securely.')}\n"
-                    f"{sc('Tap Below To Start Checking.')}</blockquote>"
-                ),
-                reply_markup=kb, parse_mode="HTML",
-            )
-        except Exception:
-            pass
-
-    # ── Cancel key prompt (button callback) ───────────────────────────────────
-
-    async def cancel_key_prompt(self, user_id: int, chat_id: int, msg_id: int) -> None:
-        _waiting_key.pop(user_id, None)
-        api_key = await user_store.get_api_key(user_id)
-
-        balance: float | None = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
-
-        try:
-            await self.bot.edit_message_text(
-                chat_id=chat_id, message_id=msg_id,
-                text=build_welcome_msg(bool(api_key), balance),
-                reply_markup=_home_markup(bool(api_key)),
+                text=build_welcome_msg(),
+                reply_markup=_home_markup(),
                 parse_mode="HTML",
             )
         except Exception:
             pass
 
-    # ── API Key config screen (status, balance, set/change/delete) ──────────
+    # ── Incoming message handler (called from bot.py for ALL text messages) ───
 
-    async def show_key_config(self, user_id: int, chat_id: int, msg_id: int | None = None) -> None:
-        """Key config hub: show key status + balance, with Set/Change/Delete buttons."""
-        api_key = await user_store.get_api_key(user_id)
+    async def handle_text_message(self, message: Message) -> bool:
+        """Try to intercept the message as a Check All or direct-check number.
 
-        balance: float | None = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
+        Returns True if handled (suppress further processing), False otherwise.
+        """
+        # Check All number input takes priority over direct-check input
+        if await self.handle_checkall_text(message):
+            return True
+        if await self.handle_direct_check_text(message):
+            return True
+        return False
 
-        kb = InlineKeyboardMarkup()
-        if api_key:
-            masked = api_key if len(api_key) <= 10 else f"{api_key[:6]}…{api_key[-4:]}"
-            status_line = f"✅  {sc('Status')}:  <b>{sc('Set')}</b>"
-            key_line = f"🔑  <code>{masked}</code>"
-            bal_line = (f"💎  <b>{sc('Balance')}:</b>  <code>{format_balance(balance)}</code>"
-                        if balance is not None else "")
-            kb.add(InlineKeyboardButton(f"✏️  {sc('Change Key')}", callback_data="nex:setkey_prompt:global"))
-            kb.add(InlineKeyboardButton(f"🗑  {sc('Delete Key')}", callback_data="nex:delkey_prompt:global"))
-        else:
-            status_line = f"❌  {sc('Status')}:  <b>{sc('Not set')}</b>"
-            key_line = ""
-            bal_line = ""
-            kb.add(InlineKeyboardButton(f"🔑  {sc('Set Key')}", callback_data="nex:setkey_prompt:global"))
-        kb.add(InlineKeyboardButton(f"⬅️  {sc('Back to Menu')}", callback_data="nex:keyconfig_back:global"))
-
-        lines = [
-            f"<blockquote><b>🔑 {sc('API Key')}</b></blockquote>",
-            "",
-            status_line,
-        ]
-        if key_line:
-            lines.append(key_line)
-        if bal_line:
-            lines.append(bal_line)
-        lines += [
-            "",
-            f"<blockquote>{sc('The NexNum API key is needed to buy numbers and check them on one platform at a time.')}",
-            f"{sc('Check All Platforms works without a key.')}",
-            f"{sc('Get your key at')} nexnum.in/en/dashboard/settings</blockquote>",
-        ]
-        text = "\n".join(lines)
-
-        if msg_id:
-            try:
-                await self.bot.edit_message_text(
-                    chat_id=chat_id, message_id=msg_id,
-                    text=text, reply_markup=kb, parse_mode="HTML",
-                )
-                return
-            except Exception:
-                pass
-        await self.bot.send_message(chat_id, text, reply_markup=kb, parse_mode="HTML")
-
-    # ── Check All — one number, every platform, one tap (no API key needed) ──
+    # ── Check All — one number, every platform, one tap ──────────────────────
 
     async def show_checkall_prompt(self, user_id: int, chat_id: int, msg_id: int | None = None) -> None:
         """Ask for a 10-digit number to check on every platform at once."""
@@ -379,8 +177,7 @@ class StartHandler:
         prompt_text = (
             f"<blockquote><b>🔍 {sc('Check All Platforms')}</b></blockquote>\n\n"
             f"📱  {sc('Send a 10-digit mobile number')}:\n\n"
-            f"<code>9876543210</code>\n\n"
-            f"{sc('I will check it on every platform at once — no API key needed.')}"
+            f"<code>9876543210</code>"
         )
         if msg_id:
             try:
@@ -414,17 +211,13 @@ class StartHandler:
         if user_id not in _waiting_checkall:
             return False
         prompt_msg_id = _waiting_checkall[user_id]
-        digits = "".join(c for c in text if c.isdigit())
-        if digits.startswith("91") and len(digits) >= 11:
-            digits = digits[2:]
-        if len(digits) > 10:
-            digits = digits[-10:]
+        digits = _clean_digits(text)
         # Delete the user's number message for privacy
         try:
             await self.bot.delete_message(chat_id, message.message_id)
         except Exception:
             pass
-        if len(digits) != 10:
+        if not digits:
             kb = InlineKeyboardMarkup()
             kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:checkall_cancel:global"))
             try:
@@ -445,10 +238,10 @@ class StartHandler:
             )
         except Exception:
             pass
-        await self._run_and_show_checkall(chat_id, prompt_msg_id, digits)
+        await self._run_and_show_checkall(chat_id, prompt_msg_id, digits, user_id=user_id)
         return True
 
-    async def _run_and_show_checkall(self, chat_id: int, msg_id: int, digits: str) -> None:
+    async def _run_and_show_checkall(self, chat_id: int, msg_id: int, digits: str, user_id: int = 0) -> None:
         """Run every platform for a number and edit msg_id with the results."""
         results = await run_check_all(digits)
         lines = [f"<blockquote><b>🔍 {sc('Check All')} — <code>{digits}</code></b></blockquote>\n"]
@@ -467,6 +260,17 @@ class StartHandler:
                 err += 1
                 detail = res.get("error") or status
                 lines.append(f"⚠️  <b>{label}</b> — {detail}")
+        if user_id:
+            for _k, _lbl, _res in results:
+                _st = str(_res.get("status", "UNKNOWN")).upper()
+                try:
+                    await user_store.increment_stat(
+                        user_id,
+                        "REGISTERED" if (_res.get("registered") is True or _st == "REGISTERED")
+                        else ("NOT_REGISTERED" if (_res.get("fresh") is True or _st == "NOT_REGISTERED") else "ERROR"),
+                    )
+                except Exception:
+                    pass
         if not results:
             lines.append(f"⚠️  {sc('No platform checker is ready right now.')}")
         lines.append(f"\n<b>{reg} registered • {fresh} fresh • {err} errors</b>")
@@ -485,52 +289,158 @@ class StartHandler:
         user_id = message.from_user.id
         chat_id = message.chat.id
         parts = (message.text or "").strip().split(maxsplit=1)
-        digits = ""
-        if len(parts) >= 2:
-            raw = "".join(c for c in parts[1] if c.isdigit())
-            if raw.startswith("91") and len(raw) >= 11:
-                raw = raw[2:]
-            if len(raw) > 10:
-                raw = raw[-10:]
-            if len(raw) == 10:
-                digits = raw
+        digits = _clean_digits(parts[1]) if len(parts) >= 2 else ""
         if digits:
             sent = await self.bot.send_message(
                 chat_id,
                 f"🔍  <b>{sc('Checking')} <code>{digits}</code> {sc('on all platforms…')}</b>",
                 parse_mode="HTML",
             )
-            await self._run_and_show_checkall(chat_id, sent.message_id, digits)
+            await self._run_and_show_checkall(chat_id, sent.message_id, digits, user_id=user_id)
         else:
             await self.show_checkall_prompt(user_id, chat_id)
+
+    # ── Direct check — one number, one platform ─────────────────────────────
+
+    async def show_direct_check_prompt(
+        self, platform_key: str, user_id: int, chat_id: int, msg_id: int | None = None,
+    ) -> None:
+        """Ask for a 10-digit number to check on one platform."""
+        try:
+            try:
+                from NexBot.utils.platforms import get_platforms
+            except ImportError:
+                from utils.platforms import get_platforms  # type: ignore
+            platform = get_platforms().get(platform_key)
+        except Exception:
+            platform = None
+        label = platform.label if platform else platform_key
+        icon = platform.icon if platform else "🔍"
+        kb = InlineKeyboardMarkup()
+        kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:direct_cancel:global"))
+        prompt_text = (
+            f"<blockquote><b>{icon} {label} {sc('Checker')}</b></blockquote>\n\n"
+            f"📱  {sc('Send a 10-digit mobile number')}:\n\n"
+            f"<code>9876543210</code>"
+        )
+        if msg_id:
+            try:
+                await self.bot.edit_message_text(
+                    chat_id=chat_id, message_id=msg_id,
+                    text=prompt_text, reply_markup=kb, parse_mode="HTML",
+                )
+                _waiting_direct[user_id] = (platform_key, msg_id)
+                return
+            except Exception:
+                pass
+        sent = await self.bot.send_message(chat_id, prompt_text, reply_markup=kb, parse_mode="HTML")
+        _waiting_direct[user_id] = (platform_key, sent.message_id)
+
+    async def cancel_direct_check(self, user_id: int, chat_id: int, msg_id: int) -> None:
+        _waiting_direct.pop(user_id, None)
+        await self.show_home(user_id, chat_id, msg_id)
+
+    async def handle_direct_check_text(self, message: Message) -> bool:
+        """Handle a number sent while waiting for a direct check. True if handled."""
+        user_id = message.from_user.id
+        chat_id = message.chat.id
+        text = (message.text or "").strip()
+        if user_id not in _waiting_direct:
+            return False
+        platform_key, prompt_msg_id = _waiting_direct[user_id]
+        digits = _clean_digits(text)
+        # Delete the user's number message for privacy
+        try:
+            await self.bot.delete_message(chat_id, message.message_id)
+        except Exception:
+            pass
+        if not digits:
+            kb = InlineKeyboardMarkup()
+            kb.add(InlineKeyboardButton(f"❌  {sc('Cancel')}", callback_data="nex:direct_cancel:global"))
+            try:
+                await self.bot.edit_message_text(
+                    chat_id=chat_id, message_id=prompt_msg_id,
+                    text=(f"⚠️  <b>{sc('Invalid number.')}</b>\n\n{sc('Send a 10-digit mobile number')}:"),
+                    reply_markup=kb, parse_mode="HTML",
+                )
+            except Exception:
+                pass
+            return True
+        del _waiting_direct[user_id]
+        try:
+            await self.bot.edit_message_text(
+                chat_id=chat_id, message_id=prompt_msg_id,
+                text=f"🔍  <b>{sc('Checking')} <code>{digits}</code>…</b>",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+        await self._run_and_show_direct_check(chat_id, prompt_msg_id, platform_key, digits, user_id=user_id)
+        return True
+
+    async def _run_and_show_direct_check(
+        self, chat_id: int, msg_id: int, platform_key: str, digits: str, user_id: int = 0,
+    ) -> None:
+        """Check one number on one platform and edit msg_id with the verdict."""
+        result = await run_direct_check(platform_key, digits)
+        if result is None:
+            label, res = platform_key, {"status": "ERROR", "error": "Platform not found"}
+        else:
+            label, res = result
+        status = str(res.get("status", "UNKNOWN")).upper()
+        is_reg = res.get("registered") is True or status == "REGISTERED"
+        is_fresh = res.get("fresh") is True or status == "NOT_REGISTERED"
+        if is_reg:
+            verdict = f"✅  <b>{label}</b> — REGISTERED"
+        elif is_fresh:
+            verdict = f"❌  <b>{label}</b> — NOT REGISTERED"
+        else:
+            detail = res.get("error") or status
+            verdict = f"⚠️  <b>{label}</b> — {detail}"
+        if user_id:
+            try:
+                await user_store.increment_stat(
+                    user_id, "REGISTERED" if is_reg else ("NOT_REGISTERED" if is_fresh else "ERROR")
+                )
+            except Exception:
+                pass
+        kb = InlineKeyboardMarkup()
+        kb.add(InlineKeyboardButton(f"🔍  {sc('Check Another Number')}", callback_data=f"nex:open:{platform_key}"))
+        kb.add(InlineKeyboardButton(f"⬅️  {sc('Back to Menu')}", callback_data="nex:menu:global"))
+        text = (
+            f"<blockquote><b>🔍 {label} — <code>{digits}</code></b></blockquote>\n\n"
+            f"{verdict}"
+        )
+        try:
+            await self.bot.edit_message_text(
+                chat_id=chat_id, message_id=msg_id,
+                text=text, reply_markup=kb, parse_mode="HTML",
+            )
+        except Exception:
+            await self.bot.send_message(chat_id, text, reply_markup=kb, parse_mode="HTML")
+
+    async def handle_direct_command(self, message: Message, platform_key: str) -> None:
+        """/<platform> [number] — with a number, check it at once; otherwise prompt."""
+        user_id = message.from_user.id
+        chat_id = message.chat.id
+        parts = (message.text or "").strip().split(maxsplit=1)
+        digits = _clean_digits(parts[1]) if len(parts) >= 2 else ""
+        if digits:
+            sent = await self.bot.send_message(
+                chat_id,
+                f"🔍  <b>{sc('Checking')} <code>{digits}</code>…</b>",
+                parse_mode="HTML",
+            )
+            await self._run_and_show_direct_check(chat_id, sent.message_id, platform_key, digits, user_id=user_id)
+        else:
+            await self.show_direct_check_prompt(platform_key, user_id, chat_id)
 
     # ── /mystats ──────────────────────────────────────────────────────────────
 
     async def handle_mystats(self, message: Message) -> None:
-        user_id = message.from_user.id
-        chat_id = message.chat.id
-        api_key = await user_store.get_api_key(user_id)
-
-        stats   = await user_store.get_stats(user_id)
-        balance = None
-        if api_key:
-            bal = await nexnum_client.get_balance(api_key)
-            if bal["ok"]:
-                balance = bal["balance"]
-
+        stats = await user_store.get_stats(message.from_user.id)
         await self.bot.send_message(
-            chat_id, build_stats_msg(stats, balance), parse_mode="HTML",
-        )
-
-    # ── /delkey shortcut ──────────────────────────────────────────────────────
-
-    async def handle_delkey(self, message: Message) -> None:
-        await user_store.delete_api_key(message.from_user.id)
-        await self.bot.send_message(
-            message.chat.id,
-            f"🗑  <b>{sc('Api Key Removed')}</b>\n\n"
-            f"<blockquote>{sc('Your Api Key Has Been Deleted.')}</blockquote>",
-            parse_mode="HTML",
+            message.chat.id, build_stats_msg(stats), parse_mode="HTML",
         )
 
     # ── /help ─────────────────────────────────────────────────────────────────
@@ -553,25 +463,13 @@ class StartHandler:
                 f"<blockquote>{platform_lines}</blockquote>\n\n"
                 f"<b>{sc('How It Works')}:</b>\n"
                 f"<blockquote>"
-                f"1. {sc('Tap')} <b>🔑 {sc('Set Key')}</b> {sc('From The Main Menu')}\n"
-                f"2. {sc('Send Your NexNum Key — It Is Deleted Automatically')}\n"
-                f"3. {sc('Pick A Platform And Choose A Filter')}\n"
-                f"4. {sc('Bot Buys A Virtual Number + Hits The Platform Api')}\n"
-                f"5. {sc('Auto-Loops Until Your Filter Matches')}\n"
-                f"6. {sc('Result Card Shows With Action Buttons')}"
-                f"</blockquote>\n\n"
-                f"<b>{sc('Filters')}:</b>\n"
-                f"✅  {sc('Registered')}  —  {sc('Find A Registered Account')}\n"
-                f"🛑  {sc('Not Registered')}  —  {sc('Find A Fresh Number')}\n"
-                f"📊  {sc('Any')}  —  {sc('Show First Result Regardless')}\n\n"
-                f"<b>{sc('Result Card Buttons')}:</b>\n"
-                f"🛒  <b>{sc('Buy Next')}</b>  —  {sc('Cancel Current, Buy & Check Another')}\n"
-                f"🔄  <b>{sc('Refresh Sms')}</b>  —  {sc('Poll NexNum For Otp')}\n"
-                f"❌  <b>{sc('Cancel Purchase')}</b>  —  {sc('Refund Current Order')}"
+                f"1. {sc('Tap a platform button, or use')} <b>/checkall</b>\n"
+                f"2. {sc('Send a 10-digit mobile number')}\n"
+                f"3. {sc('Get the verdict right away — no key, no sign-up')}"
+                f"</blockquote>"
             ),
             parse_mode="HTML",
         )
-
 
     # ── /webapp /app shortcut ────────────────────────────────────────────────
     async def handle_webapp(self, message: Message) -> None:
@@ -582,7 +480,7 @@ class StartHandler:
             message.chat.id,
             (
                 f"<blockquote><b>🌐 {sc('NexChecker WebApp')}</b></blockquote>\n\n"
-                f"{sc('Tap Below To Launch The Multi-Brand Zero-Otp Verification App Inside Telegram.')}"
+                f"{sc('Tap Below To Launch The Multi-Brand Verification App Inside Telegram.')}"
             ),
             reply_markup=kb,
             parse_mode="HTML",
@@ -591,42 +489,24 @@ class StartHandler:
 
 # ── Home markup (dynamic — one button per registered platform) ────────────────
 
-def _home_markup(has_key: bool) -> InlineKeyboardMarkup:
-    """Build main menu. Dynamically shows WebApp button + one button per platform."""
+def _home_markup() -> InlineKeyboardMarkup:
+    """Build main menu. WebApp button + Check All + one button per platform."""
     kb = InlineKeyboardMarkup(row_width=1)
     # Prominent WebApp button at top for 1-tap launch
-
-    if has_key:
-        kb.add(InlineKeyboardButton(f"🚀  {sc('Open NexChecker WebApp')}", web_app=WebAppInfo(url=WEBAPP_URL)))
-        kb.add(InlineKeyboardButton(f"🔍  {sc('Check All Platforms')}", callback_data="nex:checkall:global"))
-        kb.add(InlineKeyboardButton(f"🔑  {sc('API Key')}", callback_data="nex:keyconfig:global"))
+    kb.add(InlineKeyboardButton(f"🚀  {sc('Open NexChecker WebApp')}", web_app=WebAppInfo(url=WEBAPP_URL)))
+    kb.add(InlineKeyboardButton(f"🔍  {sc('Check All Platforms')}", callback_data="nex:checkall:global"))
+    try:
         try:
-            try:
-                from NexBot.utils.platforms import get_platforms
-            except ImportError:
-                from utils.platforms import get_platforms  # type: ignore
-            for p in get_platforms().values():
-                kb.add(InlineKeyboardButton(
-                    f"{p.icon}  {sc(p.label + ' Checker')}",
-                    callback_data=f"nex:open:{p.key}",
-                ))
-        except Exception:
-            # Fallback if platform registry not yet built
-            kb.add(InlineKeyboardButton(f"📦  {sc('Myntra Checker')}", callback_data="nex:open:myntra"))
-        kb.row(
-            InlineKeyboardButton(f"📊  {sc('My Stats')}",  callback_data="nex:stats_card:myntra"),
-            InlineKeyboardButton(f"🗑  {sc('Del Key')}",   callback_data="nex:delkey_prompt:myntra"),
-        )
-    else:
-        kb.add(
-            InlineKeyboardButton(
-               f"🚀 {sc('Open WebApp')}", 
-               web_app=WebAppInfo(url=WEBAPP_URL)
-            ),
-            InlineKeyboardButton(
-                f"🔑 {sc('API Key')}", 
-                callback_data="nex:keyconfig:global"
-            )
-        )
-        kb.add(InlineKeyboardButton(f"🔍  {sc('Check All Platforms')}", callback_data="nex:checkall:global"))
+            from NexBot.utils.platforms import get_platforms
+        except ImportError:
+            from utils.platforms import get_platforms  # type: ignore
+        for p in get_platforms().values():
+            kb.add(InlineKeyboardButton(
+                f"{p.icon}  {sc(p.label + ' Checker')}",
+                callback_data=f"nex:open:{p.key}",
+            ))
+    except Exception:
+        # Fallback if platform registry not yet built
+        kb.add(InlineKeyboardButton(f"📦  {sc('Myntra Checker')}", callback_data="nex:open:myntra"))
+    kb.add(InlineKeyboardButton(f"📊  {sc('My Stats')}", callback_data="nex:stats_card:global"))
     return kb

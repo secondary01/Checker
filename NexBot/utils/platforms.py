@@ -19,8 +19,8 @@ class PlatformDef:
     label:        str   # display name: "Myntra", "BigBasket"
     icon:         str   # emoji icon: "📦", "🛒"
     flag:         str   # flag emoji: "🇮🇳"
-    service_code: str   # NexNum OTP service code: "nl", "bb"
-    country_code: str   # NexNum country code: "22" = India
+    service_code: str   # OTP service code: "nl", "bb"
+    country_code: str   # Country code: "22" = India
     command:      str   # Telegram /command (no slash)
     description:  str   # short description for /help and BotCommand list
     checker:      Any   # API singleton: .check_number(mobile) / .startup() / .shutdown() / .is_ready
