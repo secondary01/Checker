@@ -157,12 +157,6 @@
     }
   }
 
-  // Inline letter logos for the newer services: no extra image files needed,
-  // and the same data URI works in the header, result card and all-platform list.
-  const letterLogo = (letter, bg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${bg}"/><text x="32" y="43" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#ffffff">${letter}</text></svg>`
-  )}`;
-
   // ── Brand Configuration ──────────────────────────────────────────────────────
   const BRANDS = {
     zomato: {
@@ -359,7 +353,7 @@
     },
     ajio: {
       name: 'AJIO',
-      logo: letterLogo('A', '#1B1B1B'),
+      logo: '/static/src/logos/ajio.png',
       primary: '#1B1B1B',
       emoji: '👕',
       scanEmoji: '👕',
@@ -383,7 +377,7 @@
     },
     nykaa: {
       name: 'Nykaa',
-      logo: letterLogo('N', '#FC2779'),
+      logo: '/static/src/logos/nykaa.png',
       primary: '#FC2779',
       emoji: '💄',
       scanEmoji: '💄',
@@ -407,7 +401,7 @@
     },
     blinkit: {
       name: 'Blinkit',
-      logo: letterLogo('B', '#0C831F'),
+      logo: '/static/src/logos/blinkit.png',
       primary: '#0C831F',
       emoji: '🟢',
       scanEmoji: '🟢',
@@ -431,7 +425,7 @@
     },
     jiomart: {
       name: 'JioMart',
-      logo: letterLogo('J', '#0A5EBB'),
+      logo: '/static/src/logos/jiomart.png',
       primary: '#0A5EBB',
       emoji: '🧺',
       scanEmoji: '🧺',
@@ -455,7 +449,7 @@
     },
     dominos: {
       name: "Domino's",
-      logo: letterLogo('D', '#006491'),
+      logo: '/static/src/logos/dominos.png',
       primary: '#006491',
       emoji: '🍕',
       scanEmoji: '🍕',
@@ -479,7 +473,7 @@
     },
     toing: {
       name: 'Toing',
-      logo: letterLogo('T', '#00C853'),
+      logo: '/static/src/logos/toing.png',
       primary: '#00C853',
       emoji: '🥡',
       scanEmoji: '🥡',
@@ -503,7 +497,7 @@
     },
     rapido: {
       name: 'Rapido',
-      logo: letterLogo('R', '#FFC107'),
+      logo: '/static/src/logos/rapido.png',
       primary: '#FFC107',
       emoji: '🏍️',
       scanEmoji: '🏍️',
@@ -613,7 +607,6 @@
     historyList:       document.getElementById('historyList'),
     btnHistoryClear:   document.getElementById('btnHistoryClear'),
 
-    confettiCanvas:    document.getElementById('confettiCanvas'),
     copyToast:         document.getElementById('copyToast'),
     engineStatus:      document.getElementById('engineStatus'),
     bannerStatsPills:  document.getElementById('bannerStatsPills'),
@@ -899,60 +892,6 @@
     } catch { /* non-blocking */ }
   }
 
-  // ── Confetti Burst ────────────────────────────────────────────────────────────
-  function launchConfetti() {
-    const canvas = el.confettiCanvas;
-    const ctx = canvas.getContext('2d');
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-    canvas.style.display = 'block';
-
-    const brand = BRANDS[state.activeBrand];
-    const colors = [brand.primary, '#fff', '#4ade80', '#fbbf24', '#f472b6', '#38bdf8'];
-
-    const particles = Array.from({ length: 100 }, () => ({
-      x: Math.random() * canvas.width,
-      y: -10,
-      r: Math.random() * 6 + 3,
-      d: Math.random() * 100,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      tilt: Math.random() * 20 - 10,
-      tiltAngle: 0,
-      tiltAngleIncrement: (Math.random() * 0.07 + 0.05),
-      vy: Math.random() * 3 + 1,
-      vx: Math.random() * 4 - 2,
-    }));
-
-    let frame;
-    let elapsed = 0;
-
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      particles.forEach(p => {
-        ctx.beginPath();
-        ctx.fillStyle = p.color;
-        ctx.ellipse(p.x, p.y, p.r, p.r * 0.6, p.tiltAngle, 0, 2 * Math.PI);
-        ctx.fill();
-
-        p.tiltAngle += p.tiltAngleIncrement;
-        p.y += p.vy;
-        p.x += p.vx;
-        p.vy += 0.05; // gravity
-      });
-
-      elapsed++;
-      if (elapsed < 150 && particles.some(p => p.y < canvas.height)) {
-        frame = requestAnimationFrame(draw);
-      } else {
-        cancelAnimationFrame(frame);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        canvas.style.display = 'none';
-      }
-    }
-
-    draw();
-  }
-
   // ── Copy to Clipboard Toast ───────────────────────────────────────────────────
   function copyToClipboard(text) {
     try {
@@ -1156,7 +1095,6 @@
 
     // Trigger reveal effects: celebration for FRESH (available), subtle for registered
     if (isFresh) {
-      launchConfetti();
       haptic('success');
       playSound('success');
     } else {
@@ -1842,8 +1780,6 @@
       setTimeout(() => el.mobileInput.focus(), 300);
     }
 
-    // Ensure confetti canvas hidden by default
-    el.confettiCanvas.style.display = 'none';
   }
 
   init();

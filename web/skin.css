@@ -116,7 +116,7 @@ body::after {
   to   { transform: translate3d(3%, 2%, 0) scale(1.08); }
 }
 
-#app, .security-gate-overlay, .copy-toast, #confettiCanvas { position: relative; z-index: 1; }
+#app, .security-gate-overlay, .copy-toast { position: relative; z-index: 1; }
 
 ::selection { background: color-mix(in srgb, var(--brand-primary) 55%, transparent); color: #fff; }
 

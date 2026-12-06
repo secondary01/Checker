@@ -34,9 +34,6 @@
   <!-- Brand Transition Flash Layer -->
   <div id="brandFlash" class="brand-transition-flash"></div>
 
-  <!-- Confetti Canvas -->
-  <canvas id="confettiCanvas"></canvas>
-
   <!-- Copy Toast -->
   <div id="copyToast" class="copy-toast">📋 Copied to clipboard!</div>
 
@@ -200,32 +197,44 @@
 
           <!-- AJIO -->
           <button class="service-chip" data-platform="ajio" onclick="switchBrand('ajio', this)">
-            <div class="chip-logo chip-letter" style="background:#1B1B1B;">A</div>
+            <img src="/static/src/logos/ajio.png" alt="AJIO" class="chip-img">
             <span class="chip-name">AJIO</span>
           </button>
 
           <!-- Nykaa -->
           <button class="service-chip" data-platform="nykaa" onclick="switchBrand('nykaa', this)">
-            <div class="chip-logo chip-letter" style="background:#FC2779;">N</div>
+            <img src="/static/src/logos/nykaa.png" alt="Nykaa" class="chip-img">
             <span class="chip-name">Nykaa</span>
           </button>
 
           <!-- Blinkit -->
           <button class="service-chip" data-platform="blinkit" onclick="switchBrand('blinkit', this)">
-            <div class="chip-logo chip-letter" style="background:#0C831F;">B</div>
+            <img src="/static/src/logos/blinkit.png" alt="Blinkit" class="chip-img">
             <span class="chip-name">Blinkit</span>
           </button>
 
           <!-- JioMart -->
           <button class="service-chip" data-platform="jiomart" onclick="switchBrand('jiomart', this)">
-            <div class="chip-logo chip-letter" style="background:#0A5EBB;">J</div>
+            <img src="/static/src/logos/jiomart.png" alt="JioMart" class="chip-img">
             <span class="chip-name">JioMart</span>
           </button>
 
           <!-- Domino's -->
           <button class="service-chip" data-platform="dominos" onclick="switchBrand('dominos', this)">
-            <div class="chip-logo chip-letter" style="background:#006491;">D</div>
+            <img src="/static/src/logos/dominos.png" alt="Domino's" class="chip-img">
             <span class="chip-name">Domino's</span>
+          </button>
+
+          <!-- Toing -->
+          <button class="service-chip" data-platform="toing" onclick="switchBrand('toing', this)">
+            <img src="/static/src/logos/toing.png" alt="Toing" class="chip-img">
+            <span class="chip-name">Toing</span>
+          </button>
+
+          <!-- Rapido -->
+          <button class="service-chip" data-platform="rapido" onclick="switchBrand('rapido', this)">
+            <img src="/static/src/logos/rapido.png" alt="Rapido" class="chip-img">
+            <span class="chip-name">Rapido</span>
           </button>
 
         </div>
@@ -589,7 +598,7 @@
 
           <!-- AJIO Engine Card -->
           <div class="engine-card" data-platform="ajio" onclick="switchBrandFromEngine('ajio')">
-            <div class="engine-logo-wrap chip-letter" style="background:#1B1B1B;">A</div>
+            <div class="engine-logo-wrap"><img src="/static/src/logos/ajio.png" alt="AJIO" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
             <div class="engine-name">AJIO</div>
             <div class="engine-meta">Fashion</div>
             <div class="engine-status-row">
@@ -599,7 +608,7 @@
 
           <!-- Nykaa Engine Card -->
           <div class="engine-card" data-platform="nykaa" onclick="switchBrandFromEngine('nykaa')">
-            <div class="engine-logo-wrap chip-letter" style="background:#FC2779;">N</div>
+            <div class="engine-logo-wrap"><img src="/static/src/logos/nykaa.png" alt="Nykaa" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
             <div class="engine-name">Nykaa</div>
             <div class="engine-meta">Beauty</div>
             <div class="engine-status-row">
@@ -609,7 +618,7 @@
 
           <!-- Blinkit Engine Card -->
           <div class="engine-card" data-platform="blinkit" onclick="switchBrandFromEngine('blinkit')">
-            <div class="engine-logo-wrap chip-letter" style="background:#0C831F;">B</div>
+            <div class="engine-logo-wrap"><img src="/static/src/logos/blinkit.png" alt="Blinkit" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
             <div class="engine-name">Blinkit</div>
             <div class="engine-meta">Quick commerce</div>
             <div class="engine-status-row">
@@ -619,7 +628,7 @@
 
           <!-- JioMart Engine Card -->
           <div class="engine-card" data-platform="jiomart" onclick="switchBrandFromEngine('jiomart')">
-            <div class="engine-logo-wrap chip-letter" style="background:#0A5EBB;">J</div>
+            <div class="engine-logo-wrap"><img src="/static/src/logos/jiomart.png" alt="JioMart" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
             <div class="engine-name">JioMart</div>
             <div class="engine-meta">Grocery</div>
             <div class="engine-status-row">
@@ -629,9 +638,29 @@
 
           <!-- Domino's Engine Card -->
           <div class="engine-card" data-platform="dominos" onclick="switchBrandFromEngine('dominos')">
-            <div class="engine-logo-wrap chip-letter" style="background:#006491;">D</div>
+            <div class="engine-logo-wrap"><img src="/static/src/logos/dominos.png" alt="Domino's" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
             <div class="engine-name">Domino's</div>
             <div class="engine-meta">Food delivery</div>
+            <div class="engine-status-row">
+              <div class="engine-dot"></div><span class="engine-status-label">ACTIVE</span>
+            </div>
+          </div>
+
+          <!-- Toing Engine Card -->
+          <div class="engine-card" data-platform="toing" onclick="switchBrandFromEngine('toing')">
+            <div class="engine-logo-wrap"><img src="/static/src/logos/toing.png" alt="Toing" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
+            <div class="engine-name">Toing</div>
+            <div class="engine-meta">Food delivery</div>
+            <div class="engine-status-row">
+              <div class="engine-dot"></div><span class="engine-status-label">ACTIVE</span>
+            </div>
+          </div>
+
+          <!-- Rapido Engine Card -->
+          <div class="engine-card" data-platform="rapido" onclick="switchBrandFromEngine('rapido')">
+            <div class="engine-logo-wrap"><img src="/static/src/logos/rapido.png" alt="Rapido" style="width:100%;height:100%;object-fit:contain;border-radius:10px;"></div>
+            <div class="engine-name">Rapido</div>
+            <div class="engine-meta">Ride hailing</div>
             <div class="engine-status-row">
               <div class="engine-dot"></div><span class="engine-status-label">ACTIVE</span>
             </div>

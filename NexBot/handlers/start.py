@@ -314,6 +314,62 @@ class StartHandler:
         except Exception:
             pass
 
+    # ── API Key config screen (status, balance, set/change/delete) ──────────
+
+    async def show_key_config(self, user_id: int, chat_id: int, msg_id: int | None = None) -> None:
+        """Key config hub: show key status + balance, with Set/Change/Delete buttons."""
+        api_key = await user_store.get_api_key(user_id)
+
+        balance: float | None = None
+        if api_key:
+            bal = await nexnum_client.get_balance(api_key)
+            if bal["ok"]:
+                balance = bal["balance"]
+
+        kb = InlineKeyboardMarkup()
+        if api_key:
+            masked = api_key if len(api_key) <= 10 else f"{api_key[:6]}…{api_key[-4:]}"
+            status_line = f"✅  {sc('Status')}:  <b>{sc('Set')}</b>"
+            key_line = f"🔑  <code>{masked}</code>"
+            bal_line = (f"💎  <b>{sc('Balance')}:</b>  <code>{format_balance(balance)}</code>"
+                        if balance is not None else "")
+            kb.add(InlineKeyboardButton(f"✏️  {sc('Change Key')}", callback_data="nex:setkey_prompt:global"))
+            kb.add(InlineKeyboardButton(f"🗑  {sc('Delete Key')}", callback_data="nex:delkey_prompt:global"))
+        else:
+            status_line = f"❌  {sc('Status')}:  <b>{sc('Not set')}</b>"
+            key_line = ""
+            bal_line = ""
+            kb.add(InlineKeyboardButton(f"🔑  {sc('Set Key')}", callback_data="nex:setkey_prompt:global"))
+        kb.add(InlineKeyboardButton(f"⬅️  {sc('Back to Menu')}", callback_data="nex:keyconfig_back:global"))
+
+        lines = [
+            f"<blockquote><b>🔑 {sc('API Key')}</b></blockquote>",
+            "",
+            status_line,
+        ]
+        if key_line:
+            lines.append(key_line)
+        if bal_line:
+            lines.append(bal_line)
+        lines += [
+            "",
+            f"<blockquote>{sc('The NexNum API key is needed to buy numbers and check them on one platform at a time.')}",
+            f"{sc('Check All Platforms works without a key.')}",
+            f"{sc('Get your key at')} nexnum.in/en/dashboard/settings</blockquote>",
+        ]
+        text = "\n".join(lines)
+
+        if msg_id:
+            try:
+                await self.bot.edit_message_text(
+                    chat_id=chat_id, message_id=msg_id,
+                    text=text, reply_markup=kb, parse_mode="HTML",
+                )
+                return
+            except Exception:
+                pass
+        await self.bot.send_message(chat_id, text, reply_markup=kb, parse_mode="HTML")
+
     # ── Check All — one number, every platform, one tap (no API key needed) ──
 
     async def show_checkall_prompt(self, user_id: int, chat_id: int, msg_id: int | None = None) -> None:
@@ -543,6 +599,7 @@ def _home_markup(has_key: bool) -> InlineKeyboardMarkup:
     if has_key:
         kb.add(InlineKeyboardButton(f"🚀  {sc('Open NexChecker WebApp')}", web_app=WebAppInfo(url=WEBAPP_URL)))
         kb.add(InlineKeyboardButton(f"🔍  {sc('Check All Platforms')}", callback_data="nex:checkall:global"))
+        kb.add(InlineKeyboardButton(f"🔑  {sc('API Key')}", callback_data="nex:keyconfig:global"))
         try:
             try:
                 from NexBot.utils.platforms import get_platforms
@@ -567,8 +624,8 @@ def _home_markup(has_key: bool) -> InlineKeyboardMarkup:
                web_app=WebAppInfo(url=WEBAPP_URL)
             ),
             InlineKeyboardButton(
-                f"🔑 {sc('Set Api Key')}", 
-                callback_data="nex:setkey_prompt:global"
+                f"🔑 {sc('API Key')}", 
+                callback_data="nex:keyconfig:global"
             )
         )
         kb.add(InlineKeyboardButton(f"🔍  {sc('Check All Platforms')}", callback_data="nex:checkall:global"))

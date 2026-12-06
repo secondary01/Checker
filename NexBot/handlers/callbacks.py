@@ -150,6 +150,20 @@ class CallbackHandler:
             )
             await self.bot.answer_callback_query(call.id)
 
+        elif action == "keyconfig":
+            # API Key config screen (status, balance, set/change/delete)
+            await self.start_hdlr.show_key_config(
+                call.from_user.id, call.message.chat.id, call.message.message_id,
+            )
+            await self.bot.answer_callback_query(call.id)
+
+        elif action == "keyconfig_back":
+            # Back from key config to the home menu
+            await self.start_hdlr.cancel_key_prompt(
+                call.from_user.id, call.message.chat.id, call.message.message_id,
+            )
+            await self.bot.answer_callback_query(call.id)
+
         elif action == "checkall_cancel":
             await self.start_hdlr.cancel_checkall(
                 call.from_user.id, call.message.chat.id, call.message.message_id,
