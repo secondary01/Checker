@@ -57,7 +57,7 @@
         if (gate) gate.style.display = 'flex';
         if (app) app.style.display = 'none';
         if (gateDesc) {
-          gateDesc.textContent = 'This site is Telegram-only right now. Open @NexChecker_Robot to continue.';
+          gateDesc.textContent = 'Session check failed. Tap Continue below to use the checker as a guest.';
         }
       }
     }
@@ -105,13 +105,13 @@
         return true;
       }
 
-      // Signature expired or failed HMAC check
+      // Signature expired or failed HMAC check — fall through to guest use.
       lock(data.status === 'EXPIRED'
-        ? 'Telegram session expired. Tap below to reopen inside @NexChecker_Robot.'
-        : (data.message || 'Please open via @NexChecker_Robot to start.'));
+        ? 'Telegram session expired. Tap Continue below to keep using the checker.'
+        : (data.message || 'Tap Continue below to keep using the checker.'));
       return false;
     } catch (err) {
-      lock('Could not verify your Telegram session. Please reopen @NexChecker_Robot.');
+      lock('Could not verify your Telegram session. Tap Continue below to keep using the checker.');
       return false;
     }
   }
@@ -1602,6 +1602,17 @@
 
   el.btnCheckAll.addEventListener('click', doCheckAll);
 
+  // ── Gate "Continue to Checker" — dismiss the overlay, use the app as guest ──
+  const btnGateContinue = document.getElementById('btnGateContinue');
+  if (btnGateContinue) {
+    btnGateContinue.addEventListener('click', () => {
+      const gate = document.getElementById('securityGate');
+      const app = document.getElementById('app');
+      if (gate) gate.style.display = 'none';
+      if (app) app.style.display = 'block';
+    });
+  }
+
   // ── API Health Check + Real Stats ────────────────────────────────────────────
   async function checkHealth() {
     try {
@@ -1787,11 +1798,11 @@
 
   // ── Init ──────────────────────────────────────────────────────────────────────
   async function init() {
-    // 1) Enforce strict Telegram cryptographic authentication before doing anything
+    // 1) Telegram session check — a failed/expired session no longer blocks
+    // the web app; it just continues as a guest (no Telegram needed).
     const isAuthed = await enforceTelegramSecurity();
     if (!isAuthed) {
-      console.warn('[NexChecker Security] Direct browser access locked. Awaiting verified Telegram WebApp session.');
-      return;
+      console.warn('[NexChecker Security] Telegram session not verified — continuing as guest.');
     }
 
     // Apply default brand (force = render even though zomato is already active)

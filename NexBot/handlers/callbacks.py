@@ -143,6 +143,19 @@ class CallbackHandler:
                 )
             await self.bot.answer_callback_query(call.id)
 
+        elif action == "checkall":
+            # One-tap Check All — no API key needed, just send a number next
+            await self.start_hdlr.show_checkall_prompt(
+                call.from_user.id, call.message.chat.id, call.message.message_id,
+            )
+            await self.bot.answer_callback_query(call.id)
+
+        elif action == "checkall_cancel":
+            await self.start_hdlr.cancel_checkall(
+                call.from_user.id, call.message.chat.id, call.message.message_id,
+            )
+            await self.bot.answer_callback_query(call.id)
+
         else:
             await self.bot.answer_callback_query(call.id, "⚠️ Unknown Action")
 

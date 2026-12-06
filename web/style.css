@@ -1744,6 +1744,31 @@ body {
   width: 100%;
 }
 
+.btn-gate-continue {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 14px 20px;
+  border-radius: 14px;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(22, 163, 74, 0.38);
+  transition: all 200ms ease;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-gate-continue:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px rgba(22, 163, 74, 0.55);
+  color: #ffffff;
+}
+
 .btn-gate-telegram {
   width: 100%;
   display: inline-flex;

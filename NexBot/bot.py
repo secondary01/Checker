@@ -69,6 +69,10 @@ async def cmd_help(msg):
 async def cmd_webapp(msg):
     await start_hdlr.handle_webapp(msg)
 
+@bot.message_handler(commands=["checkall"])
+async def cmd_checkall(msg):
+    await start_hdlr.handle_checkall_command(msg)
+
 # Dynamically register /<platform> commands from the registry
 def _make_platform_handler(checker: CheckerHandler):
     async def _handler(msg):
@@ -108,6 +112,7 @@ async def set_commands() -> None:
     """Register all platform commands + shared commands with Telegram and set WebApp menu."""
     commands = [
         BotCommand("start",   "Start the bot / main menu"),
+        BotCommand("checkall", "Check one number on all platforms"),
         BotCommand("webapp",  "Launch NexChecker WebApp"),
         BotCommand("mystats", "View your check statistics"),
         BotCommand("help",    "Show help & usage"),
