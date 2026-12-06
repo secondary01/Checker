@@ -380,7 +380,7 @@ async def _wait_for_mobile_field(page, attempts: int = 4):
                 except Exception:
                     pass
             await _open_login_ui(page)
-        await page.wait_for_timeout(1500)
+        await page.wait_for_timeout(800)
     return await _find_mobile_input(page)
 
 
@@ -454,16 +454,16 @@ async def check_service(key: str, mobile: str, headless: bool = True) -> Dict[st
                     await page.goto(service["home"], wait_until="domcontentloaded", timeout=45000)
                 except Exception:
                     pass
-            await page.wait_for_timeout(2000)
+            await page.wait_for_timeout(800)
 
             # Wait out lightweight Cloudflare interstitial when possible
-            for _ in range(8):
+            for _ in range(5):
                 try:
                     title = (await page.title()).lower()
                 except Exception:
                     title = ""
                 if "just a moment" in title or "cloudflare" in title or "attention required" in title:
-                    await page.wait_for_timeout(2000)
+                    await page.wait_for_timeout(1500)
                     continue
                 break
 
@@ -523,7 +523,12 @@ async def check_service(key: str, mobile: str, headless: bool = True) -> Dict[st
 
             await page.wait_for_timeout(400)
             await _click_continue(page)
-            await page.wait_for_timeout(4500)
+            # Wait for the network answer, but return as soon as it lands
+            # instead of sleeping the full window every time.
+            for _ in range(9):
+                if any(_status_from_payload(item.get("body")) for item in captured):
+                    break
+                await page.wait_for_timeout(500)
 
             # Prefer machine-readable network answers
             for item in captured:

@@ -614,6 +614,27 @@ async def new_context(browser, **overrides: Any):
         await context.add_init_script(_STEALTH_SCRIPT)
     except Exception:
         pass
+    # Speed: block heavy binary assets (images / fonts / media). On shopping
+    # login pages these are the bulk of the bytes and they crawl through a
+    # slow proxy. The sign-in form is HTML/JS only, so blocking them makes
+    # the page usable much faster without changing what we can detect.
+    # Every browser checker goes through new_context, so this helps all of them.
+    try:
+        async def _block_heavy(route):
+            try:
+                if route.request.resource_type in ("image", "font", "media"):
+                    await route.abort()
+                else:
+                    await route.continue_()
+            except Exception:
+                try:
+                    await route.continue_()
+                except Exception:
+                    pass
+
+        await context.route("**/*", _block_heavy)
+    except Exception:
+        pass
     return context
 
 

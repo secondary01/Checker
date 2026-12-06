@@ -82,7 +82,7 @@ async def _check_signin(page, mobile: str) -> dict:
     if not clicked:
         await page.keyboard.press("Enter")
 
-    await page.wait_for_timeout(4000)
+    await page.wait_for_timeout(3000)
 
     url = page.url
     title = await page.title()
@@ -176,7 +176,7 @@ async def _check_forgotpassword(page, mobile: str) -> dict:
                 await loc.click()
                 break
 
-        await page.wait_for_timeout(4000)
+        await page.wait_for_timeout(3000)
 
         url = page.url
         title = await page.title()

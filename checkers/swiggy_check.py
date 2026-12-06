@@ -42,7 +42,7 @@ async def check_swiggy(mobile: str) -> dict:
         
         try:
             await page.goto("https://www.swiggy.com/", wait_until="domcontentloaded", timeout=30000)
-            await page.wait_for_timeout(2500)
+            await page.wait_for_timeout(1800)
             
             result = await page.evaluate(f"""
                 async () => {{
