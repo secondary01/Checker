@@ -1,0 +1,72 @@
+# =============================================================================
+# Render Blueprint — NexChecker
+#
+# In Render: New → Blueprint → pick this repo. Render reads this file and
+# creates both services below.
+#
+# Notes
+#  - Web service: free plan works, but 512 MB RAM cannot run Chromium, so the
+#                image is built with INSTALL_BROWSER=0. Flipkart, Meesho and
+#                Myntra still work. Use plan: starter (2 GB) with
+#                INSTALL_BROWSER=1 to enable the browser platforms.
+#  - Bot service: a Background Worker (no free plan on Render). Point its
+#                Dockerfile at docker/Dockerfile.bot and give it the same
+#                BOT_TOKEN / ADMIN_ID. You can also simply delete that service
+#                if you only want the website.
+#  - Free web services sleep after ~15 minutes idle, so the first visit after a
+#    pause takes 30-60 s to wake up.
+#  - Storage is not persistent on Render. History, sessions/ and data/ reset on
+#    every deploy or restart. Add a Render Disk mounted at /app/data (paid) if
+#    you want history to survive.
+# =============================================================================
+
+services:
+  - type: web
+    name: nexchecker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: ALLOW_GUEST_ACCESS
+        value: "true"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: NEX_AUTO_SETUP_BROWSER
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+
+  - type: worker
+    name: nexchecker-bot
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile.bot
+    dockerContext: .
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: nexchecker
+          envVarKey: SECRET_KEY
+      - key: BOT_TOKEN
+        fromService:
+          type: web
+          name: nexchecker
+          envVarKey: BOT_TOKEN
+      - key: ADMIN_ID
+        fromService:
+          type: web
+          name: nexchecker
+          envVarKey: ADMIN_ID

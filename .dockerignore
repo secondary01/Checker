@@ -1,0 +1,16 @@
+# Build context exclusions for the container image
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+data
+sessions
+docker/certs
+docker/startup.log
+*.zip
+*.log
+shots
