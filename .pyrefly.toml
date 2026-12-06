@@ -1,7 +1,0 @@
-project-root = "."
-search-path = ["NexBot", "checkers", "api", "."]
-
-[errors]
-missing-import = false
-unnecessary-type-conversion = false
-not-async = false

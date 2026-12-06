@@ -1,1 +1,0 @@
-"""NexChecker test suite package."""
