@@ -381,6 +381,7 @@ body {
 
 .service-chips-scroll {
   display: flex;
+  align-items: flex-start;
   gap: var(--sp-2);
   overflow-x: auto;
   padding: 8px var(--sp-4) var(--sp-3);
