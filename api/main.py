@@ -863,7 +863,18 @@ async def check_single_phone(req: PhoneCheckRequest, request: Request):
         raise HTTPException(status_code=400, detail="Invalid 10-digit mobile number — expected 10 digits")
 
     platform = (req.platform or "zomato").lower().strip()
-    result = await _execute_check(platform, clean)
+    # A hung platform (stuck browser / dead upstream) must never hold the
+    # request open forever — Railway's proxy kills it as a 502 and the
+    # caller gets nothing. Cap it at 50s so every check answers.
+    try:
+        result = await asyncio.wait_for(_execute_check(platform, clean), timeout=50)
+    except asyncio.TimeoutError:
+        result = {
+            "status": "TIMEOUT",
+            "error": f"{_PLATFORM_LABELS.get(platform, platform)} did not answer in 50s",
+        }
+    except Exception as exc:  # never let one engine break the request
+        result = {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
 
     status = result.get("status", "UNKNOWN")
     is_registered = (result.get("registered") is True) or (status == "REGISTERED")
