@@ -987,10 +987,11 @@
   }
 
   // ── API Call ──────────────────────────────────────────────────────────────────
-  async function callCheckAPI(phone, platform) {
+  async function callCheckAPI(phone, platform, signal) {
     const resp = await apiFetch('/api/checker/phone', {
       method: 'POST',
       body: JSON.stringify({ phone, platform }),
+      ...(signal ? { signal } : {}),
     });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
@@ -1426,10 +1427,11 @@
           <div class="all-results-title">Scanning every platform…</div>
           <div class="all-results-phone">+91 ${phone.slice(0, 5)} ${phone.slice(5)}</div>
         </div>
+        <div class="all-results-count"><span id="allDoneCount">0</span> / ${keys.length}</div>
       </div>
       <div class="all-rows">
         ${keys.map(k => `
-          <div class="all-row is-pending">
+          <div class="all-row is-pending" data-key="${k}">
             <div class="all-row-logo skeleton"></div>
             <div class="all-row-main"><span class="all-row-name">${(BRANDS[k] || {}).name || k}</span></div>
             <span class="all-row-status pending">checking…</span>
@@ -1437,32 +1439,117 @@
       </div>`;
     el.allResults.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-    try {
-      const resp = await apiFetch('/api/checker/all', {
-        method: 'POST',
-        body: JSON.stringify({ phone, timeout: 25 }),
-      });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        const detail = data.detail;
-        const message = typeof detail === 'string' ? detail : (detail && (detail.message || detail.error)) || `HTTP ${resp.status}`;
-        throw new Error(message);
-      }
-      const data = await resp.json();
-      renderAllResults(data, phone);
-      if (data.universal_total_checks != null) {
-        state.stats.total_checks = data.universal_total_checks;
+    // One verdict row — same markup as renderAllResults, so a single
+    // platform's result can land the moment it arrives.
+    function allRowHTML(key, res) {
+      const brand = BRANDS[key] || { name: key, logo: '' };
+      const status = String(res.status || 'UNKNOWN').toUpperCase();
+      const isReg = res.registered === true || status === 'REGISTERED';
+      const isFresh = res.fresh === true || status === 'NOT_REGISTERED';
+      const cls = isFresh ? 'fresh' : isReg ? 'taken' : 'error';
+      const label = isFresh ? 'Fresh ✓' : isReg ? 'Registered' : (res.setup_hint ? 'Setup needed' : 'Unavailable');
+      const ms = res.latency_ms != null ? `${res.latency_ms}ms` : (res.timing_ms != null ? `${res.timing_ms}ms` : '');
+      const tip = res.setup_hint || res.error || '';
+      const shortTip = tip.length > 90 ? `${tip.slice(0, 88)}…` : tip;
+      return `
+        <div class="all-row" data-key="${key}" title="${String(tip).replace(/"/g, '&quot;')}">
+          <div class="all-row-logo" style="background:${brand.primary || '#222'}"><img src="${brand.logo}" alt="${brand.name}"></div>
+          <div class="all-row-main">
+            <span class="all-row-name">${brand.name}</span>
+            ${tip && cls === 'error' ? `<span class="all-row-tip">${shortTip}</span>` : ''}
+          </div>
+          <div class="all-row-side">
+            <span class="all-row-status ${cls}">${label}</span>
+            ${ms ? `<span class="all-row-ms">${ms}</span>` : ''}
+          </div>
+        </div>`;
+    }
+
+    const results = {};
+    const summary = { fresh: 0, registered: 0, errors: 0 };
+    let done = 0;
+
+    function updateRow(key, res) {
+      results[key] = res;
+      const status = String(res.status || 'UNKNOWN').toUpperCase();
+      if (res.registered === true || status === 'REGISTERED') summary.registered++;
+      else if (res.fresh === true || status === 'NOT_REGISTERED') summary.fresh++;
+      else summary.errors++;
+      done++;
+      const row = el.allResults.querySelector(`.all-row[data-key="${key}"]`);
+      if (row) row.outerHTML = allRowHTML(key, res);
+      const cnt = document.getElementById('allDoneCount');
+      if (cnt) cnt.textContent = done;
+      if (res.universal_total_checks != null) {
+        state.stats.total_checks = res.universal_total_checks;
         renderLiveStats();
       }
-      haptic('success');
-      playSound('success');
-    } catch (e) {
-      el.allResults.innerHTML = `<div class="all-results-error">⚠ ${e.message || 'All-platform scan failed. Try again.'}</div>`;
-      haptic('error');
-    } finally {
-      el.btnCheckAll.disabled = false;
-      el.btnCheckAll.classList.remove('is-loading');
     }
+
+    // Check each platform through the same fast single-check endpoint the
+    // single checker uses, at most 4 at a time so the free-tier server is
+    // never flooded with browser sessions. A slow or dead platform can no
+    // longer kill the whole scan — it just gets its own "Unavailable" row.
+    const CONCURRENCY = 4;
+    const queue = [...keys];
+    async function worker() {
+      while (queue.length) {
+        const key = queue.shift();
+        const started = Date.now();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 60000);
+        try {
+          const res = await callCheckAPI(phone, key, controller.signal);
+          res.latency_ms = Date.now() - started;
+          updateRow(key, res);
+        } catch (e) {
+          updateRow(key, { status: 'ERROR', error: e.name === 'AbortError' ? 'Timed out (60s)' : (e.message || 'Check failed') });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, keys.length) }, () => worker()));
+
+    const head = el.allResults.querySelector('.all-results-head');
+    if (head) {
+      head.outerHTML = `
+        <div class="all-results-head">
+          <div>
+            <div class="all-results-title">All-platform scan</div>
+            <div class="all-results-phone">+91 ${phone.slice(0, 5)} ${phone.slice(5)}</div>
+          </div>
+          <button class="all-results-copy" id="btnCopyAll">Copy summary</button>
+        </div>
+        <div class="all-summary-chips">
+          <span class="all-chip fresh">${summary.fresh} fresh</span>
+          <span class="all-chip taken">${summary.registered} registered</span>
+          ${summary.errors ? `<span class="all-chip error">${summary.errors} unavailable</span>` : ''}
+        </div>`;
+      const copyBtn = document.getElementById('btnCopyAll');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+          const lines = [`NexChecker — +91 ${phone}`];
+          keys.forEach(k => {
+            const res = results[k] || {};
+            const status = String(res.status || '').toUpperCase();
+            const isReg = res.registered === true || status === 'REGISTERED';
+            const isFresh = res.fresh === true || status === 'NOT_REGISTERED';
+            lines.push(`${(BRANDS[k] || {}).name || k}: ${isFresh ? 'Fresh' : isReg ? 'Registered' : 'Unavailable'}`);
+          });
+          copyToClipboard(lines.join('\n'));
+        });
+      }
+    }
+    const foot = document.createElement('div');
+    foot.className = 'all-results-foot';
+    foot.textContent = 'Tap any platform above to open its single checker.';
+    el.allResults.appendChild(foot);
+
+    el.btnCheckAll.disabled = false;
+    el.btnCheckAll.classList.remove('is-loading');
+    haptic('success');
+    playSound('success');
   }
 
   function renderAllResults(payload, phone) {

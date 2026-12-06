@@ -2058,6 +2058,15 @@ body {
 
 .all-rows { display: flex; flex-direction: column; }
 
+#allResults { scroll-margin-top: 130px; }
+
+.all-results-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-body);
+  white-space: nowrap;
+}
+
 .all-row {
   display: flex;
   align-items: center;
